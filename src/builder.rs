@@ -81,7 +81,7 @@ pub struct State {
     rename: Option<String>,
     /// The pasted list, while the import window is open.
     import: Option<String>,
-    /// Until when the export button shows that the list was copied.
+    /// Until when the import and export button shows that the list was copied.
     copied: f64,
     error: Option<String>,
 }
@@ -287,29 +287,26 @@ impl App {
                     ..Default::default()
                 });
             }
-            if ui.button("📥").on_hover_text("Import").clicked() {
-                self.builder.import = Some(String::new());
+            // A check mark for a moment, to show that the list was copied.
+            let now = ui.input(|i| i.time);
+            let done = now < self.builder.copied;
+            if done {
+                let left = (self.builder.copied - now) as f32;
+                ui.ctx().request_repaint_after_secs(left + 0.05);
             }
-            if let Some(deck) = self.decks.get(self.builder.current) {
-                // A check mark for a moment, to show that it was copied.
-                let now = ui.input(|i| i.time);
-                let done = now < self.builder.copied;
-                if done {
-                    let left = (self.builder.copied - now) as f32;
-                    ui.ctx().request_repaint_after_secs(left + 0.05);
+            let deck = self.decks.get(self.builder.current);
+            let menu = ui.menu_button(if done { "✔" } else { "⬍" }, |ui| {
+                if ui.button("Import").clicked() {
+                    self.builder.import = Some(String::new());
                 }
-                let menu = ui.menu_button(if done { "✔" } else { "📤" }, |ui| {
-                    let text = if ui.button("Copy With Printings").clicked() {
-                        deck.to_text()
-                    } else if ui.button("Copy For Other Sites").clicked() {
-                        deck.to_plain_text()
-                    } else {
-                        return;
-                    };
-                    ui.ctx().copy_text(text);
+                let export = ui.add_enabled(deck.is_some(), egui::Button::new("Export"));
+                if let Some(deck) = deck.filter(|_| export.clicked()) {
+                    ui.ctx().copy_text(deck.to_text());
                     self.builder.copied = now + 1.5;
-                });
-                menu.response.on_hover_text("Export");
+                }
+            });
+            menu.response.on_hover_text("Import Or Export");
+            if let Some(deck) = deck {
                 ui.menu_button("🗑", |ui| {
                     delete = ui.button(format!("Delete {}", deck.name)).clicked()
                 });
@@ -491,15 +488,18 @@ impl App {
             .collapsible(false)
             .default_size([420.0, 520.0])
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
-                    let hint = "[Commander]\n1 Krenko, Mob Boss|DDT|[52]\n\n[Main]\n1 Sol Ring|C21|[263]\n30 Mountain";
-                    ui.add(
-                        egui::TextEdit::multiline(&mut text)
-                            .hint_text(hint)
-                            .desired_rows(20)
-                            .desired_width(f32::INFINITY),
-                    );
-                });
+                egui::ScrollArea::vertical()
+                    .max_height(400.0)
+                    .show(ui, |ui| {
+                        let hint =
+                            "[Commander]\n1 Krenko, Mob Boss\n\n[Main]\n1 Sol Ring\n30 Mountain";
+                        ui.add(
+                            egui::TextEdit::multiline(&mut text)
+                                .hint_text(hint)
+                                .desired_rows(20)
+                                .desired_width(f32::INFINITY),
+                        );
+                    });
                 let ready = !text.trim().is_empty();
                 if ready {
                     let commander = deck.commander().unwrap_or("None");

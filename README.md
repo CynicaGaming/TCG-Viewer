@@ -69,8 +69,8 @@ brings back the usual settings.
 | Click a card | add it to the deck |
 | Right-click a card | make it the commander or add it to the sideboard |
 
-Decks save by themselves as text files in the `decks` folder, in the format that the import button and
-**Copy With Printings** under the export button use. **Copy For Other Sites** leaves out the set and number. The set and number are optional:
+Decks save by themselves as text files in the `decks` folder, in the same format that **Import** reads
+and **Export** copies. The set and number are optional:
 
     [Commander]
     1 Vivi Ornitier|FIN|[248]
