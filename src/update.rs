@@ -2,7 +2,7 @@
 
 use std::{
     fs, io,
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Mutex},
     thread,
@@ -61,7 +61,7 @@ impl Updater {
             });
             // By now the version this one replaced has closed.
             if let Ok(exe) = std::env::current_exe() {
-                _ = fs::remove_file(exe.with_extension("old"));
+                old_names(&exe).for_each(|old| _ = fs::remove_file(old));
             }
         });
     }
@@ -152,10 +152,20 @@ fn download(releases: &str, to: &Path) -> io::Result<()> {
     curl(&["--output", &to.to_string_lossy(), &from]).map(drop)
 }
 
+/// What a replaced version can be called until it has closed and can be removed.
+fn old_names(exe: &Path) -> impl Iterator<Item = PathBuf> {
+    ["old", "old1", "old2", "old3"]
+        .map(|name| exe.with_extension(name))
+        .into_iter()
+}
+
 /// Puts the downloaded version in place of the running one, which Windows lets us rename but
 /// not overwrite.
 fn swap(exe: &Path) -> io::Result<()> {
-    let old = exe.with_extension("old");
+    // Windows won't replace a copy that is still open, so step past it to the next name.
+    let old = old_names(exe)
+        .find(|old| !old.exists() || fs::remove_file(old).is_ok())
+        .ok_or(io::ErrorKind::AlreadyExists)?;
     fs::rename(exe, &old)?;
     fs::rename(exe.with_extension("new"), exe).inspect_err(|_| _ = fs::rename(&old, exe))
 }
@@ -186,6 +196,14 @@ mod tests {
         swap(&exe).unwrap();
         assert_eq!(fs::read(&exe).unwrap(), b"two");
         assert_eq!(fs::read(folder.join("app.old")).unwrap(), b"one");
+
+        // A folder can't be removed as a file, just like a copy that is still open.
+        fs::remove_file(folder.join("app.old")).unwrap();
+        fs::create_dir(folder.join("app.old")).unwrap();
+        fs::write(folder.join("app.new"), "three").unwrap();
+        swap(&exe).unwrap();
+        assert_eq!(fs::read(&exe).unwrap(), b"three");
+        assert_eq!(fs::read(folder.join("app.old1")).unwrap(), b"two");
         fs::remove_dir_all(folder).unwrap();
     }
 }
