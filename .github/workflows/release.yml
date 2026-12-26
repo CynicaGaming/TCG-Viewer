@@ -1,8 +1,10 @@
-name: Release
+name: Windows
 
+# Every push is tested and built. Running it by hand also publishes a release.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -19,18 +21,19 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
-      - name: Check that the tag matches the version
-        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - run: rustup update stable --no-self-update
       - run: cargo test --release --locked
       - run: cargo build --release --locked
-      - name: Publish
+      - name: Pack
         run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
           mkdir -p "out/TCG Viewer/decks"
           cp target/release/tcg-viewer.exe out/
           cp out/tcg-viewer.exe tools/fetch_cards.py "out/TCG Viewer/"
           cp data/fonts/OFL.txt "out/TCG Viewer/Alegreya Font License.txt"
           cp data/decks/*.txt "out/TCG Viewer/decks/"
-          zip="TCG-Viewer-${GITHUB_REF_NAME#v}-Windows.zip"
-          (cd out && 7z a "$zip" "TCG Viewer" > /dev/null)
-          gh release create "$GITHUB_REF_NAME" out/tcg-viewer.exe "out/$zip" --generate-notes
+          (cd out && 7z a "TCG-Viewer-$version-Windows.zip" "TCG Viewer" > /dev/null && ls -l)
+      - name: Publish
+        if: github.event_name == 'workflow_dispatch'
+        run: gh release create "v$VERSION" out/tcg-viewer.exe out/*.zip --target "$GITHUB_SHA" --generate-notes

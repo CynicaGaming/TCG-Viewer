@@ -97,13 +97,10 @@ set comes out. It creates:
 
 ## Releasing
 
-Change `version` in `Cargo.toml`, commit, then push a tag with the same number:
+1. Change `version` in `Cargo.toml` and push. GitHub tests and builds it.
+2. On GitHub, open **Actions**, choose **Windows** and click **Run workflow**. That publishes it.
 
-    git tag v0.14.0
-    git push origin v0.14.0
-
-GitHub tests it, builds the Windows version and publishes it. The app only looks for releases of
-this repository, and needs it to be public.
+The app only looks for releases of this repository, and needs it to be public.
 
 ## Files
 
