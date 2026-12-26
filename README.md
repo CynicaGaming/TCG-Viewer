@@ -3,12 +3,12 @@
 A table for playing trading card games with 2-4 players, with a deck builder, written
 in Rust. Magic: The Gathering is the first game, and the only one so far.
 You carry out the cards yourselves: the app keeps every zone in order and gives you the tools, but
-never checks whether something is allowed. It needs the card data below in a `cards` folder next to the app.
+never checks whether something is allowed.
 
 ## Installing
 
 1. Download the zip from the [latest release](../../releases/latest) and unpack it.
-2. Put the `cards` folder next to `tcg-viewer.exe`, or make it as described under **Card data**.
+2. Start `tcg-viewer.exe`. It gets the cards by itself the first time.
 
 The app looks for a new version when it opens. A green dot on the main menu means there is one:
 click **Download Update**, then **Restart To Update**.
@@ -83,17 +83,16 @@ Lists copied from most deck sites work too. A deck with a commander starts a Com
 
 ## Card data
 
-    python tools/fetch_cards.py cards
-
-This downloads about 9 GB from Scryfall and can be stopped and resumed. Run it again after a new
-set comes out. It creates:
+The app makes the `cards` folder itself. The first start downloads about 25 MB of card data from
+Scryfall, and it is renewed when it is more than a week old, or when you click **Update Cards** on
+the main menu. Each picture is downloaded the first time it is shown and kept, so browsing needs a
+connection until then. All of them together take about 9 GB.
 
 - `cards/cards.db`: SQLite, with a `cards` table, a `faces` table (one row per half or side) and a `tokens`
   table (which cards create which tokens)
 - `cards/images/`: one 672 x 936 image per side; `faces.image` holds the path
 - `cards/art/`: the artwork alone, which the app draws its own cards around
 - `cards/symbols/` and `cards/sets/`: the official mana and expansion symbols
-- `cards/cards.jsonl.gz`: Scryfall's original data, kept so the database can gain columns later
 
 ## Releasing
 
@@ -117,6 +116,7 @@ The app only looks for releases of this repository, and needs it to be public.
 - `src/drawn.rs`: paints the result, with the mana and expansion symbols
 - `src/cards.rs`: loads `cards.db` and finds cards by name
 - `src/decks.rs`: reads, checks and saves decklists
+- `src/scryfall.rs`: downloads the card data and pictures, and builds `cards.db`
 - `src/images.rs`: loads card images in the background
 - `src/keywords.rs`: loads the keyword list; `keywords::find("Flying")` returns one entry
 - `data/board.jpg`: the stone table, drawn by `tools/make_board.py`

@@ -1,4 +1,4 @@
-//! The real cards: reads `cards/cards.db`, which `tools/fetch_cards.py` builds.
+//! The real cards: reads `cards/cards.db`, which `src/scryfall.rs` builds.
 
 use std::{collections::HashMap, path::Path, sync::Arc};
 
@@ -103,6 +103,7 @@ impl CardInfo {
     }
 }
 
+#[derive(Default)]
 pub struct Library {
     pub cards: Vec<Arc<CardInfo>>,
     by_name: HashMap<String, Arc<CardInfo>>,

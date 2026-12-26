@@ -6,9 +6,10 @@ use std::{
     path::PathBuf,
     sync::{Arc, Condvar, Mutex, mpsc},
     thread,
+    time::{Duration, Instant},
 };
 
-use crate::cards::Face;
+use crate::{cards::Face, scryfall};
 use eframe::egui::{
     ColorImage, Context, TextureFilter, TextureHandle, TextureId, TextureOptions, Vec2,
 };
@@ -20,6 +21,8 @@ const WHOLE: (u32, u32) = (0, 100);
 const HALF: (u32, u32) = (336, 468);
 /// About 1 MB of graphics memory each, or 3 MB at full size.
 const KEEP: usize = 250;
+/// Before trying again to get a picture that failed.
+const PAUSE: Duration = Duration::from_secs(15);
 
 /// Artwork that still has a strip of the printed card above or below it, and what to keep.
 /// shortcut: found by eye in the December 2026 cards, look again when new sets are added.
@@ -70,7 +73,8 @@ struct Jobs {
 
 pub struct Images {
     ctx: Context,
-    ready: HashMap<Key, (Option<TextureHandle>, u64)>,
+    ready: HashMap<Key, (TextureHandle, u64)>,
+    failed: HashMap<Key, Instant>,
     wanted: Vec<Key>,
     frame: u64,
     jobs: Arc<(Mutex<Jobs>, Condvar)>,
@@ -97,7 +101,8 @@ impl Images {
     pub fn new(folder: PathBuf, ctx: Context) -> Self {
         let jobs = Arc::new((Mutex::new(Jobs::default()), Condvar::new()));
         let (send, done) = mpsc::channel();
-        for _ in 0..3 {
+        // More than decoding needs, because some are waiting for a download.
+        for _ in 0..6 {
             let (jobs, send, ctx, folder) =
                 (Arc::clone(&jobs), send.clone(), ctx.clone(), folder.clone());
             thread::spawn(move || {
@@ -111,7 +116,9 @@ impl Images {
                     };
                     queue.working.insert(key.clone());
                     drop(queue);
-                    let picture = decode(folder.join(&key.0), key.1, key.2);
+                    let picture = scryfall::picture(&folder, &key.0)
+                        .ok()
+                        .and_then(|()| decode(folder.join(&key.0), key.1, key.2));
                     if send.send((key, picture)).is_err() {
                         return; // the app has closed
                     }
@@ -122,6 +129,7 @@ impl Images {
         Self {
             ctx,
             ready: HashMap::new(),
+            failed: HashMap::new(),
             wanted: Vec::new(),
             frame: 0,
             jobs,
@@ -138,15 +146,17 @@ impl Images {
         let key = (path.to_string(), full, rows);
         if let Some((texture, used)) = self.ready.get_mut(&key) {
             *used = self.frame;
-            return texture.as_ref().map(|t| (t.id(), t.resolution_vec2()));
+            return Some((texture.id(), texture.resolution_vec2()));
         }
-        self.wanted.push(key);
+        if self.failed.get(&key).is_none_or(|at| at.elapsed() > PAUSE) {
+            self.wanted.push(key);
+        }
         // Show the half-size one, if we have it, while the full one loads.
         let half = self
             .ready
             .get(&(path.to_string(), false, rows))
             .filter(|_| full)?;
-        half.0.as_ref().map(|t| (t.id(), t.resolution_vec2()))
+        Some((half.0.id(), half.0.resolution_vec2()))
     }
 
     /// The artwork alone, without the printed card around it.
@@ -164,9 +174,15 @@ impl Images {
         for (key, picture) in self.done.try_iter() {
             jobs.working.remove(&key);
             let options = TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear));
-            let texture = picture.map(|p| self.ctx.load_texture(&key.0, p, options));
-            self.ready.insert(key, (texture, self.frame));
-            self.ctx.request_repaint();
+            if let Some(picture) = picture {
+                let texture = self.ctx.load_texture(&key.0, picture, options);
+                self.failed.remove(&key);
+                self.ready.insert(key, (texture, self.frame));
+                self.ctx.request_repaint();
+            } else {
+                self.failed.insert(key, Instant::now());
+                self.ctx.request_repaint_after(PAUSE);
+            }
         }
         jobs.wanted = std::mem::take(&mut self.wanted);
         jobs.wanted.reverse(); // workers take from the end

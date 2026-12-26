@@ -70,6 +70,9 @@ static SYMBOLS: OnceLock<HashMap<String, (TextureHandle, bool)>> = OnceLock::new
 
 /// Loads `cards/symbols`. Without it, symbols are drawn as plain beads.
 pub fn load_symbols(ctx: &Context, folder: &Path) {
+    if SYMBOLS.get().is_some() {
+        return;
+    }
     let mut symbols = HashMap::new();
     for file in fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = file.path();
@@ -94,7 +97,10 @@ pub fn load_symbols(ctx: &Context, folder: &Path) {
             );
         }
     }
-    let _ = SYMBOLS.set(symbols); // only called once
+    // There are none until the first download, which calls this again.
+    if !symbols.is_empty() {
+        let _ = SYMBOLS.set(symbols);
+    }
 }
 
 fn draw_svg(svg: &[u8], pixels: u32) -> Option<ColorImage> {

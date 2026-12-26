@@ -5,7 +5,10 @@ use eframe::egui::{
     UiBuilder, epaint, pos2, vec2,
 };
 
-use crate::{ACCENT, App, CARD_RATIO, DIM, NAME, TEXT, View, update::Step};
+use crate::{
+    ACCENT, App, CARD_RATIO, DIM, NAME, TEXT, View, decks, decks::Deck, drawn, scryfall::State,
+    update::Step,
+};
 
 /// A choice in the menu.
 pub fn choice(ui: &mut Ui, label: &str, ready: bool) -> bool {
@@ -115,10 +118,11 @@ impl App {
             if self.playing() && choice(ui, "Resume Game", true) {
                 self.view = View::Table;
             }
-            if choice(ui, "Play", true) {
+            let ready = !self.library.cards.is_empty();
+            if choice(ui, "Play", ready) {
                 self.view = View::Play;
             }
-            if choice(ui, "Decks", true) {
+            if choice(ui, "Decks", ready) {
                 self.view = View::Decks;
             }
             if choice(ui, "Settings", true) {
@@ -129,10 +133,47 @@ impl App {
             }
         });
         if !play {
-            let foot = Rect::from_min_max(pos2(edge, area.bottom() - 52.0), left.max);
+            let foot = Rect::from_min_max(pos2(edge, area.bottom() - 76.0), left.max);
             ui.scope_builder(UiBuilder::new().max_rect(foot), |ui| {
+                ui.horizontal(|ui| self.card_status(ui));
                 ui.horizontal(|ui| self.version(ui));
             });
+        }
+    }
+
+    /// Starts using newly downloaded cards. Only on the menu, so nothing changes under a game.
+    pub fn take_cards(&mut self, ctx: &egui::Context) {
+        let Some(library) = self.cards.take() else {
+            return;
+        };
+        drawn::load_symbols(ctx, &self.deck_folder.with_file_name("cards/symbols"));
+        if let Ok(decks) = decks::load_all(&self.deck_folder, &library) {
+            if self.decks.is_empty() {
+                self.deck = decks.iter().position(Deck::has_commander).unwrap_or(0);
+            }
+            self.decks = decks;
+        }
+        self.library = library;
+        self.builder.search_again();
+    }
+
+    /// How many cards there are, and a button that gets the newest.
+    fn card_status(&self, ui: &mut Ui) {
+        let small = |text: &str| RichText::new(text).size(15.0);
+        let count = self.library.cards.len();
+        if count > 0 {
+            ui.label(small(&format!("{count} Cards")).color(DIM));
+            ui.add_space(8.0);
+        }
+        let (label, busy) = match *self.cards.state.lock().unwrap() {
+            State::Ready => ("Update Cards", false),
+            State::Failed => ("Card Update Failed, Try Again", false),
+            _ if count == 0 => ("Downloading Cards", true),
+            _ => ("Updating Cards", true),
+        };
+        let button = egui::Button::new(small(label)).frame(false);
+        if ui.add_enabled(!busy, button).clicked() {
+            self.cards.update();
         }
     }
 

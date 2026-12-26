@@ -84,6 +84,13 @@ pub struct State {
     error: Option<String>,
 }
 
+impl State {
+    /// For when the cards have changed.
+    pub fn search_again(&mut self) {
+        self.answered = None;
+    }
+}
+
 impl App {
     pub fn deck_builder(&mut self, ui: &mut Ui) {
         let window = ui.max_rect().width();

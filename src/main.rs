@@ -10,6 +10,7 @@ mod home;
 mod images;
 mod keywords;
 mod lobby;
+mod scryfall;
 mod settings;
 mod table;
 mod tools;
@@ -69,7 +70,7 @@ fn main() -> eframe::Result {
     )
 }
 
-/// Shown instead of the table when the cards or decks can't be read.
+/// Shown instead of the table when the decks can't be read.
 struct Problem(String);
 
 impl eframe::App for Problem {
@@ -84,10 +85,12 @@ impl eframe::App for Problem {
 fn data_folder() -> PathBuf {
     let beside = std::env::current_exe()
         .ok()
-        .and_then(|exe| Some(exe.parent()?.to_path_buf()));
+        .and_then(|exe| Some(exe.parent()?.to_path_buf()))
+        .unwrap_or_default();
+    if !beside.join("cards").is_dir() && PathBuf::from("cards").is_dir() {
+        return PathBuf::new();
+    }
     beside
-        .filter(|folder| folder.join("cards").is_dir())
-        .unwrap_or_default()
 }
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -119,6 +122,7 @@ struct App {
     deck: usize,
     lobby_code: String,
     updater: update::Updater,
+    cards: scryfall::Cards,
     /// The decks of the other seats when you play all sides yourself, which is for testing.
     /// shortcut: shows every hand to whoever sits here, remove it once online play works
     local: Option<[usize; 3]>,
@@ -304,19 +308,21 @@ fn text_and_symbols(ui: &mut Ui, mut text: &str) {
 impl App {
     fn new(ctx: &egui::Context, settings: Settings) -> Result<Self, String> {
         let folder = data_folder();
-        let file = folder.join("cards/cards.db");
-        let library = Library::load(&file).map_err(|e| {
-            let help = if ["no such column", "no such table"].iter().any(|old| e.to_string().contains(old)) {
-                "The card data is from an older version of the app. Run fetch_cards.py again to update it."
-            } else {
-                "The cards folder belongs next to the app."
-            };
-            format!("Couldn't read {}\n{e}\n\n{help}", file.display())
-        })?;
+        let cards = scryfall::Cards::new(ctx, folder.join("cards"));
+        // None before the first download, or if a newer app needs them built again.
+        let library = Library::load(&folder.join("cards/cards.db")).unwrap_or_default();
+        if library.cards.is_empty() || cards.old() {
+            cards.update();
+        }
         drawn::load_symbols(ctx, &folder.join("cards/symbols"));
         let deck_folder = folder.join("decks");
-        let decks = decks::load_all(&deck_folder, &library)
-            .map_err(|e| format!("Couldn't read the decks folder\n{e}"))?;
+        // Without cards to look up, every deck would read as empty.
+        let decks = if library.cards.is_empty() {
+            Vec::new()
+        } else {
+            decks::load_all(&deck_folder, &library)
+                .map_err(|e| format!("Couldn't read the decks folder\n{e}"))?
+        };
         Ok(Self {
             view: View::Home,
             me: 0,
@@ -332,6 +338,7 @@ impl App {
             builder: builder::State::default(),
             lobby_code: String::new(),
             updater: update::Updater::new(ctx),
+            cards,
             local: None,
             preview: None,
             pointed: None,
@@ -687,7 +694,10 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.apply_settings(ui.ctx());
         match self.view {
-            View::Home | View::Play => self.home(ui),
+            View::Home | View::Play => {
+                self.take_cards(ui.ctx());
+                self.home(ui);
+            }
             View::Host => self.host_page(ui),
             View::Join => self.join_page(ui),
             View::Lobby => self.lobby_page(ui),

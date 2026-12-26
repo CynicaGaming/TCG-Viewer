@@ -90,7 +90,7 @@ impl Updater {
 }
 
 /// Windows has come with curl since 2018, and it trusts the certificates Windows trusts.
-fn curl(args: &[&str]) -> io::Result<String> {
+pub fn curl(args: &[&str]) -> io::Result<Vec<u8>> {
     // The full path, so a curl.exe left next to the app is never run instead.
     #[cfg(windows)]
     let mut command = {
@@ -104,19 +104,20 @@ fn curl(args: &[&str]) -> io::Result<String> {
     let mut command = Command::new("curl");
 
     let output = command
+        .args(["--silent", "--fail", "--location", "--retry", "2"])
+        .args(["--connect-timeout", "10"])
+        // Give up on a connection that has gone quiet.
+        .args(["--speed-limit", "1000", "--speed-time", "30"])
         .args([
-            "--silent",
-            "--fail",
-            "--location",
-            "--connect-timeout",
-            "10",
+            "--user-agent",
+            concat!("TCGViewer/", env!("CARGO_PKG_VERSION")),
         ])
         .args(args)
         .output()?;
     if !output.status.success() {
         return Err(io::Error::other(format!("curl: {}", output.status)));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(output.stdout)
 }
 
 /// The newest version, or nothing before the first release. GitHub sends "latest" on to the
@@ -131,7 +132,7 @@ fn latest(releases: &str) -> io::Result<Option<String>> {
         "%{url_effective}",
         &page,
     ])?;
-    Ok(address
+    Ok(String::from_utf8_lossy(&address)
         .rsplit_once("/tag/v")
         .map(|(_, version)| version.to_string()))
 }
