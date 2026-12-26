@@ -133,8 +133,9 @@ impl App {
             }
         });
         if !play {
-            let foot = Rect::from_min_max(pos2(edge, area.bottom() - 76.0), left.max);
+            let foot = Rect::from_min_max(pos2(edge, area.bottom() - 100.0), left.max);
             ui.scope_builder(UiBuilder::new().max_rect(foot), |ui| {
+                ui.horizontal(|ui| self.picture_status(ui));
                 ui.horizontal(|ui| self.card_status(ui));
                 ui.horizontal(|ui| self.version(ui));
             });
@@ -153,8 +154,31 @@ impl App {
             }
             self.decks = decks;
         }
+        self.cards.get_pictures(&library);
         self.library = library;
         self.builder.search_again();
+    }
+
+    /// How the pictures are coming along, or an empty line once they are all there.
+    fn picture_status(&self, ui: &mut Ui) {
+        let small = |text: String| RichText::new(text).size(15.0);
+        let pictures = *self.cards.pictures.lock().unwrap();
+        if pictures.running {
+            // Rounded down, so it never says 100 before it is done.
+            let percent = (pictures.done + pictures.failed) * 100 / pictures.total.max(1);
+            ui.label(small(format!("Downloading Pictures, {percent}%")).color(DIM));
+            ui.ctx().request_repaint_after_secs(1.0);
+        } else if pictures.failed > 0 {
+            let label = format!("{} Pictures Missing, Try Again", pictures.failed);
+            if ui
+                .add(egui::Button::new(small(label)).frame(false))
+                .clicked()
+            {
+                self.cards.get_pictures(&self.library);
+            }
+        } else {
+            ui.label(small(String::new()));
+        }
     }
 
     /// How many cards there are, and a button that gets the newest.

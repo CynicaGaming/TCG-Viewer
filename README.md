@@ -84,9 +84,9 @@ Lists copied from most deck sites work too. A deck with a commander starts a Com
 ## Card data
 
 The app makes the `cards` folder itself. The first start downloads about 25 MB of card data from
-Scryfall, and it is renewed when it is more than a week old, or when you click **Update Cards** on
-the main menu. Each picture is downloaded the first time it is shown and kept, so browsing needs a
-connection until then. All of them together take about 9 GB.
+Scryfall, after which you can play. Every picture, about 9 GB, then follows in the background, and
+continues where it left off if you close the app. A card you look at gets its picture first. The data
+is renewed when it is more than a week old, or when you click **Update Cards** on the main menu.
 
 - `cards/cards.db`: SQLite, with a `cards` table, a `faces` table (one row per half or side) and a `tokens`
   table (which cards create which tokens)

@@ -312,7 +312,9 @@ impl App {
         // None before the first download, or if a newer app needs them built again.
         let library = Library::load(&folder.join("cards/cards.db")).unwrap_or_default();
         if library.cards.is_empty() || cards.old() {
-            cards.update();
+            cards.update(); // which gets the pictures afterwards
+        } else {
+            cards.get_pictures(&library);
         }
         drawn::load_symbols(ctx, &folder.join("cards/symbols"));
         let deck_folder = folder.join("decks");

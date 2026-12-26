@@ -19,7 +19,10 @@ use flate2::read::GzDecoder;
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 
-use crate::{cards::Library, update::curl};
+use crate::{
+    cards::{CardInfo, Library},
+    update::curl,
+};
 
 const WEEK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// There were 39,000 in December 2026. Far fewer means Scryfall sent something else.
@@ -330,11 +333,16 @@ fn build(file: &Path, cards: &[Card]) -> rusqlite::Result<()> {
     all.commit()
 }
 
+/// A name of its own for each download, until it is complete.
+fn part(path: &Path) -> PathBuf {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    path.with_extension(format!("part{}", COUNT.fetch_add(1, Ordering::Relaxed)))
+}
+
 /// Writes under another name first, so stopping halfway never leaves half a file.
 fn save(path: &Path, data: &[u8]) -> io::Result<()> {
-    static COUNT: AtomicUsize = AtomicUsize::new(0);
     fs::create_dir_all(path.parent().unwrap_or(Path::new("")))?;
-    let part = path.with_extension(format!("part{}", COUNT.fetch_add(1, Ordering::Relaxed)));
+    let part = part(path);
     let done = fs::write(&part, data).and_then(|()| fs::rename(&part, path));
     if done.is_err() {
         _ = fs::remove_file(&part);
@@ -364,21 +372,97 @@ fn picture_url(path: &str) -> Option<String> {
 
 /// Downloads a card's picture unless it is already there.
 pub fn picture(folder: &Path, path: &str) -> io::Result<()> {
-    let file = folder.join(path);
-    if file.exists() {
-        return Ok(());
+    if !folder.join(path).exists() && fetch(folder, &[path]) == 0 {
+        return Err(io::Error::other("not a complete picture"));
     }
-    let url = picture_url(path).ok_or(io::ErrorKind::InvalidInput)?;
-    let data = curl(&[&url])?;
-    let end = data
+    Ok(())
+}
+
+/// Downloads pictures over one connection, and returns how many arrived whole.
+fn fetch(folder: &Path, paths: &[&str]) -> usize {
+    let jobs: Vec<_> = paths
+        .iter()
+        .filter_map(|path| Some((folder.join(path), picture_url(path)?)))
+        .map(|(file, url)| (part(&file), file, url))
+        .collect();
+    let mut args = vec!["--create-dirs".to_string()];
+    for (part, _, url) in &jobs {
+        args.extend([
+            "--output".into(),
+            part.to_string_lossy().into(),
+            url.clone(),
+        ]);
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    _ = curl(&args); // it fails if any one did, so look at each file instead
+    let arrived = |(part, file, _): &&(PathBuf, PathBuf, String)| {
+        let whole = fs::read(part).is_ok_and(|data| is_whole(&data));
+        // Two threads may fetch the same one, and either copy will do.
+        let kept = whole && (fs::rename(part, file).is_ok() || file.exists());
+        _ = fs::remove_file(part);
+        kept
+    };
+    jobs.iter().filter(arrived).count()
+}
+
+fn is_whole(jpeg: &[u8]) -> bool {
+    let end = jpeg
         .iter()
         .rposition(|&byte| byte != 0)
         .map_or(0, |i| i + 1);
-    if !data.starts_with(b"\xff\xd8") || !data[..end].ends_with(b"\xff\xd9") {
-        return Err(io::Error::other("not a complete picture"));
+    jpeg.starts_with(b"\xff\xd8") && jpeg[..end].ends_with(b"\xff\xd9")
+}
+
+/// Every picture that isn't there yet, the artwork before the scans of printed cards, and how many
+/// there are in all.
+fn missing(folder: &Path, library: &[Arc<CardInfo>]) -> (Vec<String>, usize) {
+    let mut have = HashSet::new();
+    for kind in ["art", "images"] {
+        for letter in fs::read_dir(folder.join(kind))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            for file in fs::read_dir(letter.path()).into_iter().flatten().flatten() {
+                let name = file.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".jpg") {
+                    have.insert(format!(
+                        "{kind}/{}/{name}",
+                        letter.file_name().to_string_lossy()
+                    ));
+                } else if file
+                    .metadata()
+                    .and_then(|file| file.modified())
+                    .is_ok_and(|time| {
+                        time.elapsed()
+                            .is_ok_and(|age| age > Duration::from_secs(600))
+                    })
+                {
+                    _ = fs::remove_file(file.path()); // half a picture, from when the app was closed
+                }
+            }
+        }
     }
-    // Two workers may fetch the same one, and either copy will do.
-    save(&file, &data).or_else(|error| if file.exists() { Ok(()) } else { Err(error) })
+    let scans = || {
+        library
+            .iter()
+            .flat_map(|card| &card.faces)
+            .map(|face| face.image.clone())
+    };
+    let art = scans().map(|path| path.replacen("images/", "art/", 1));
+    // Both halves of a split card share one.
+    let mut seen = HashSet::new();
+    let all: Vec<String> = art
+        .chain(scans())
+        .filter(|path| seen.insert(path.clone()))
+        .collect();
+    let total = all.len();
+    (
+        all.into_iter()
+            .filter(|path| !have.contains(path))
+            .collect(),
+        total,
+    )
 }
 
 /// The mana and expansion symbols that aren't there yet.
@@ -462,8 +546,18 @@ pub enum State {
     Failed,
 }
 
+/// How the download of every picture is going.
+#[derive(Clone, Copy, Default)]
+pub struct Progress {
+    pub running: bool,
+    pub done: usize,
+    pub failed: usize,
+    pub total: usize,
+}
+
 pub struct Cards {
     pub state: Arc<Mutex<State>>,
+    pub pictures: Arc<Mutex<Progress>>,
     folder: PathBuf,
     ctx: Context,
 }
@@ -472,6 +566,7 @@ impl Cards {
     pub fn new(ctx: &Context, folder: PathBuf) -> Self {
         Self {
             state: Arc::new(Mutex::new(State::Ready)),
+            pictures: Arc::default(),
             folder,
             ctx: ctx.clone(),
         }
@@ -496,6 +591,49 @@ impl Cards {
                 .and_then(|()| update(&folder));
             *state.lock().unwrap() = new.map_or(State::Failed, State::Updated);
             ctx.request_repaint();
+        });
+    }
+
+    /// Downloads every picture that isn't there yet, in the background.
+    /// shortcut: cards that arrive while this runs get theirs at the next start, or when shown
+    pub fn get_pictures(&self, library: &Library) {
+        const AT_ONCE: usize = 20;
+        let progress = Arc::clone(&self.pictures);
+        if std::mem::replace(&mut progress.lock().unwrap().running, true) {
+            return;
+        }
+        let (folder, cards) = (self.folder.clone(), library.cards.clone());
+        thread::spawn(move || {
+            let (paths, total) = missing(&folder, &cards);
+            *progress.lock().unwrap() = Progress {
+                running: true,
+                done: total - paths.len(),
+                total,
+                ..Default::default()
+            };
+            let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+            let next = Mutex::new(paths.chunks(AT_ONCE));
+            thread::scope(|scope| {
+                for _ in 0..8 {
+                    scope.spawn(|| {
+                        loop {
+                            let Some(some) = next.lock().unwrap().next() else {
+                                return;
+                            };
+                            let arrived = fetch(&folder, some);
+                            {
+                                let mut progress = progress.lock().unwrap();
+                                progress.done += arrived;
+                                progress.failed += some.len() - arrived;
+                            }
+                            if arrived == 0 {
+                                thread::sleep(Duration::from_secs(10)); // offline, or the disk is full
+                            }
+                        }
+                    });
+                }
+            });
+            progress.lock().unwrap().running = false;
         });
     }
 
@@ -530,6 +668,25 @@ mod tests {
             format!("https://cards.scryfall.io/art_crop/back/0/7/{ID}.jpg")
         );
         assert_eq!(url("images/0/../../settings.jpg".into()), None);
+    }
+
+    #[test]
+    fn only_missing_pictures_are_downloaded() {
+        let folder = std::env::temp_dir().join(format!("tcg-viewer-{}", fastrand::u64(..)));
+        fs::create_dir_all(folder.join("art/a")).unwrap();
+        fs::write(folder.join("art/a/1.jpg"), "").unwrap();
+        let mut split = crate::cards::sample("Fire // Ice", "Instant", "UR");
+        for half in &mut split.faces {
+            half.image = "images/a/1.jpg".into();
+        }
+        let mut other = crate::cards::sample("Bear", "Creature", "G");
+        other.faces[0].image = "images/b/2.jpg".into();
+        let (found, total) = missing(&folder, &[Arc::new(split), Arc::new(other)]);
+        fs::remove_dir_all(folder).unwrap();
+        assert_eq!(found, ["art/b/2.jpg", "images/a/1.jpg", "images/b/2.jpg"]);
+        assert_eq!(total, 4);
+        assert!(is_whole(b"\xff\xd8 picture \xff\xd9\0\0"));
+        assert!(!is_whole(b"\xff\xd8 pict"));
     }
 
     #[test]
