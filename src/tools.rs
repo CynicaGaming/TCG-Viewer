@@ -10,8 +10,8 @@ use eframe::egui::{
 
 use crate::{
     ACCENT, App, CARD_RATIO, DIM, INK, TEXT,
-    cards::{CardInfo, fold},
-    game::{COUNTERS, Card, Target, Zone},
+    cards::{CardInfo, Kind, fold},
+    game::{COUNTERS, Card, Pile, Target, Zone},
 };
 
 /// The window for looking through a zone.
@@ -92,6 +92,7 @@ impl App {
                     self.tap(&ids, !card.tapped);
                 }
                 self.counter_menu(ui, card, &ids);
+                self.land_menu(ui, card, &ids);
             }
             if matches!(card.zone, Zone::Battlefield | Zone::Stack) {
                 if item(ui, "Point At...") {
@@ -155,6 +156,46 @@ impl App {
                 self.selected.clear();
             }
         });
+    }
+
+    fn land_menu(&mut self, ui: &mut Ui, card: &Card, ids: &[usize]) {
+        let land = |id: &usize| {
+            self.game
+                .cards
+                .iter()
+                .any(|c| c.id == *id && c.kind() == Kind::Land && c.controller == card.controller)
+        };
+        if !ids.iter().all(land) {
+            return;
+        }
+        let pile = self.pile_of(card.id, false);
+        let whole = self.pile_of(card.id, true);
+        let apart = ids.iter().any(|id| !whole.contains(id));
+        let back = card.pile == Pile::Alone && self.settings.stack;
+        if (apart || back) && item(ui, "Stack Lands") {
+            // From one alone, gather every land like it, so this undoes Unstack Lands.
+            let like = |c: &&Card| {
+                c.zone == Zone::Battlefield
+                    && c.controller == card.controller
+                    && c.info.name == card.info.name
+                    && c.pile == Pile::Alone
+            };
+            let mut ids = ids.to_vec();
+            if !apart {
+                ids.extend(self.game.cards.iter().filter(like).map(|c| c.id));
+            }
+            self.game.stack_lands(&ids, self.settings.stack);
+        }
+        if pile.len() > 1 {
+            if ids.len() < pile.len() && item(ui, &format!("Select All {}", pile.len())) {
+                self.selected.clone_from(&pile);
+            }
+            if item(ui, "Unstack Lands") {
+                whole
+                    .iter()
+                    .for_each(|&id| self.game.card_mut(id).pile = Pile::Alone);
+            }
+        }
     }
 
     fn move_all(&mut self, ids: &[usize], zone: Zone) {
@@ -667,27 +708,36 @@ fn arrow(ui: &Ui, from: Pos2, to: Pos2) {
     }
 }
 
+/// A dark label with a brass edge, for numbers and notes on a card.
+pub fn badge(
+    painter: &egui::Painter,
+    center: Pos2,
+    text: &str,
+    size: f32,
+    color: Color32,
+    widest: f32,
+) {
+    let mut job =
+        egui::text::LayoutJob::simple_singleline(text.into(), FontId::proportional(size), color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(widest);
+    let galley = painter.layout_job(job);
+    let rect = Rect::from_center_size(center, galley.size() + vec2(size * 0.9, size * 0.3));
+    painter.rect(
+        rect,
+        rect.height() / 2.0,
+        INK,
+        Stroke::new(1.5, ACCENT),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(rect.center() - galley.size() / 2.0, galley, color);
+}
+
 /// A card's counters, note and changed numbers, on top of the drawn card.
 pub fn paint_marks(painter: &egui::Painter, upright: Rect, angle: f32, card: &Card) {
     let w = upright.width();
     let size = (w * 0.13).clamp(11.0, 24.0);
     let badge = |center: Pos2, text: &str, size: f32, color: Color32| {
-        let mut job = egui::text::LayoutJob::simple_singleline(
-            text.into(),
-            FontId::proportional(size),
-            color,
-        );
-        job.wrap = egui::text::TextWrapping::truncate_at_width(w * 1.1);
-        let galley = painter.layout_job(job);
-        let rect = Rect::from_center_size(center, galley.size() + vec2(size * 0.9, size * 0.3));
-        painter.rect(
-            rect,
-            rect.height() / 2.0,
-            INK,
-            Stroke::new(1.5, ACCENT),
-            egui::StrokeKind::Inside,
-        );
-        painter.galley(rect.center() - galley.size() / 2.0, galley, color);
+        badge(painter, center, text, size, color, w * 1.1);
     };
     if let Some(stats) = card.stats() {
         // Over the printed numbers, at the bottom right of the card.

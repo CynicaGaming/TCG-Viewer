@@ -10,10 +10,10 @@ use eframe::egui::{
 use crate::{
     ACCENT, App, CARD_RATIO, DIM, INK, LINE, LOST, MAT, TEXT, View,
     cards::Kind,
-    game::{Card, STEPS, Target, Zone},
+    game::{Card, Pile, STEPS, Target, Zone},
     line,
     lobby::LIMITS,
-    tools::Browse,
+    tools::{Browse, badge},
 };
 
 const BAR: f32 = 46.0;
@@ -228,6 +228,9 @@ impl App {
 
     fn drop_cards(&mut self, id: usize, zone: Zone, player: usize, pos: Option<Pos2>) {
         let ids = self.group(id);
+        if zone == Zone::Battlefield && self.drop_lands(&ids, player, pos) {
+            return;
+        }
         for &id in &ids {
             let card = self.game.card_mut(id).clone();
             // An Aura or Equipment dropped on another permanent is attached to it.
@@ -459,6 +462,7 @@ impl App {
             [(upper, front), (lower, back)]
         };
         for (area, cards) in rows {
+            let cards = self.game.piles(cards, self.settings.stack);
             if let Some(card) = self.row(ui, area.shrink2(vec2(6.0, 0.0)), &cards)
                 && !self.aim_at(Target::Card(card.id))
             {
@@ -533,19 +537,82 @@ impl App {
             .collect()
     }
 
+    /// The lands shown in one stack with this card, itself included. `whole` counts those that
+    /// are only apart because they are tapped or untapped.
+    pub fn pile_of(&self, id: usize, whole: bool) -> Vec<usize> {
+        let Some(card) = self.game.cards.iter().find(|c| c.id == id) else {
+            return Vec::new();
+        };
+        let mut cards = self.game.zone(Zone::Battlefield, card.controller);
+        if whole {
+            cards.iter_mut().for_each(|c| c.tapped = false);
+        }
+        let piles = self.game.piles(cards, self.settings.stack);
+        let ids = piles
+            .into_iter()
+            .map(|pile| pile.iter().map(|c| c.id).collect::<Vec<_>>());
+        ids.into_iter()
+            .find(|ids| ids.contains(&id))
+            .unwrap_or_default()
+    }
+
+    /// Stacks lands dropped on another land, and takes one out that is dropped beside its stack.
+    /// Whether that was all there was to do.
+    fn drop_lands(&mut self, ids: &[usize], player: usize, pos: Option<Pos2>) -> bool {
+        let mine = |id: usize| {
+            self.game.cards.iter().any(|c| {
+                c.id == id
+                    && c.zone == Zone::Battlefield
+                    && c.controller == player
+                    && c.kind() == Kind::Land
+            })
+        };
+        if !ids.iter().all(|&id| mine(id)) {
+            return false;
+        }
+        let under = |(_, rect): &&(usize, Rect)| pos.is_some_and(|pos| rect.contains(pos));
+        let onto = self.last_places.iter().rev().find(under).map(|(id, _)| *id);
+        let Some(onto) = onto else {
+            if ids.len() == 1 && self.pile_of(ids[0], false).len() > 1 {
+                self.game.card_mut(ids[0]).pile = Pile::Alone;
+            }
+            return false;
+        };
+        let mut pile = self.pile_of(onto, true);
+        if ids.iter().all(|id| pile.contains(id)) {
+            return true; // let go where it already was
+        }
+        if !mine(onto) {
+            return false;
+        }
+        pile.retain(|id| !ids.contains(id));
+        pile.extend(ids);
+        self.game.stack_lands(&pile, self.settings.stack);
+        for &id in ids {
+            self.game.move_card(id, Zone::Battlefield, player); // to the front
+        }
+        true
+    }
+
     /// Cards side by side in the middle, shrinking and then overlapping when they run out of
-    /// room. Attached cards peek out above. Returns the clicked card.
-    fn row(&mut self, ui: &mut Ui, rect: Rect, cards: &[Card]) -> Option<Card> {
+    /// room. Attached cards peek out above, and stacked lands to the left. Returns the clicked card.
+    fn row(&mut self, ui: &mut Ui, rect: Rect, piles: &[Vec<Card>]) -> Option<Card> {
         const PEEK: f32 = 0.16;
-        let attached: Vec<Vec<Card>> = cards.iter().map(|c| self.attachments(c.id)).collect();
+        // Only a land in a stack of its own can have something attached.
+        let fronts: Vec<&Card> = piles.iter().filter_map(|pile| pile.last()).collect();
+        let attached: Vec<Vec<Card>> = fronts.iter().map(|c| self.attachments(c.id)).collect();
+        // How far each card in a stack is from the next, for a card one high.
+        let step = |pile: &[Card]| 0.1_f32.min(0.5 / (pile.len() as f32 - 1.0).max(1.0));
+        let extra = |pile: &[Card]| step(pile) * (pile.len() as f32 - 1.0);
         let most = attached.iter().map(Vec::len).max().unwrap_or(0) as f32;
         let full = (rect.height() - 8.0) / (1.0 + PEEK * most);
-        let units: f32 = cards
+        let units: f32 = fronts
             .iter()
             .map(|c| if c.tapped { 1.0 } else { CARD_RATIO })
+            .chain(piles.iter().map(|pile| extra(pile)))
             .sum();
         let gap = 6.0;
-        let height = ((rect.width() - gap * cards.len() as f32) / units.max(0.1))
+        let height = ((rect.width() - gap * piles.len() as f32) / units.max(0.1))
             .clamp(full.min(92.0), full);
         let width = |c: &Card| {
             if c.tapped {
@@ -554,12 +621,13 @@ impl App {
                 height * CARD_RATIO
             }
         };
-        let total: f32 = cards.iter().map(|c| width(c) + gap).sum::<f32>() - gap;
-        let widest = cards.iter().map(width).fold(0.0, f32::max);
+        let whole = |pile: &[Card]| width(&pile[0]) + extra(pile) * height;
+        let total: f32 = piles.iter().map(|pile| whole(pile) + gap).sum::<f32>() - gap;
+        let widest = piles.iter().map(|pile| whole(pile)).fold(0.0, f32::max);
         let squeeze = ((rect.width() - widest) / (total - widest).max(1.0)).clamp(0.0, 1.0);
         let mut x = rect.center().x - total.min(rect.width()) / 2.0;
         let mut clicked = None;
-        for (card, attached) in cards.iter().zip(attached) {
+        for ((pile, card), attached) in piles.iter().zip(fronts).zip(attached) {
             let size = |c: &Card| {
                 vec2(
                     width(c),
@@ -571,7 +639,7 @@ impl App {
                 )
             };
             let middle = pos2(
-                x + width(card) / 2.0,
+                x + extra(pile) * height + width(card) / 2.0,
                 rect.center().y + PEEK * height * most / 2.0,
             );
             let spot = Rect::from_center_size(middle, size(card));
@@ -583,10 +651,26 @@ impl App {
                     clicked = Some(other.clone());
                 }
             }
-            if self.card(ui, spot, card, card.face_down).clicked() {
-                clicked = Some(card.clone());
+            for (i, card) in pile.iter().enumerate() {
+                let back = (pile.len() - 1 - i) as f32 * step(pile) * height;
+                let place = spot.translate(vec2(-back, 0.0));
+                if self.card(ui, place, card, card.face_down).clicked() {
+                    clicked = Some(card.clone());
+                }
             }
-            x += (width(card) + gap) * squeeze;
+            if pile.len() > 1 {
+                let size = (height * 0.12).clamp(12.0, 24.0);
+                let corner = spot.right_bottom() - vec2(size * 1.1, size * 0.9);
+                badge(
+                    ui.painter(),
+                    corner,
+                    &pile.len().to_string(),
+                    size,
+                    ACCENT,
+                    height,
+                );
+            }
+            x += (whole(pile) + gap) * squeeze;
         }
         clicked
     }

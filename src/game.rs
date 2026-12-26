@@ -58,6 +58,19 @@ pub struct Card {
     pub token: bool,
     /// The card it is attached to, for Auras and Equipment.
     pub attached: Option<usize>,
+    /// Only used for lands.
+    pub pile: Pile,
+}
+
+/// Which other lands a land is shown in one stack with.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Pile {
+    /// The ones like it, if the player has that switched on.
+    Alike,
+    /// The ones with the same number, which a player put together.
+    Made(usize),
+    /// None, because a player took it out.
+    Alone,
 }
 
 /// What an arrow points at.
@@ -88,6 +101,7 @@ impl Card {
             note: String::new(),
             token: false,
             attached: None,
+            pile: Pile::Alike,
         }
     }
 
@@ -343,6 +357,7 @@ impl Game {
             card.face_down = false;
             card.counters.clear();
             card.note.clear();
+            card.pile = Pile::Alike;
             if (from, to) != (Zone::Stack, Zone::Battlefield) {
                 card.attached = None; // an Aura resolves onto what it was cast on (608.3b)
             }
@@ -449,6 +464,58 @@ impl Game {
         self.record(player, &format!("points {{}} at {name}"), info);
     }
 
+    /// A player's lands and other cards on the battlefield as they are shown: each stack of lands
+    /// together, its front card last, with tapped ones in a stack of their own.
+    pub fn piles(&self, cards: Vec<Card>, alike: bool) -> Vec<Vec<Card>> {
+        let key = |card: &Card| {
+            let plain = !card.face_down && card.counters.is_empty() && card.note.is_empty();
+            let host = self.cards.iter().any(|c| c.attached == Some(card.id));
+            match card.pile {
+                _ if card.kind() != Kind::Land || host => None,
+                Pile::Alike if alike && plain => Some((0, card.info.name.clone(), card.side)),
+                Pile::Made(number) => Some((number, String::new(), 0)),
+                _ => None,
+            }
+        };
+        let mut groups: Vec<(_, Vec<Card>)> = Vec::new();
+        for card in cards {
+            let key = key(&card);
+            match groups
+                .iter_mut()
+                .find(|(own, _)| key.is_some() && *own == key)
+            {
+                Some((_, group)) => group.push(card),
+                None => groups.push((key, vec![card])),
+            }
+        }
+        let parts = groups.into_iter().flat_map(|(_, group)| {
+            let (tapped, untapped): (Vec<_>, Vec<_>) = group.into_iter().partition(|c| c.tapped);
+            [untapped, tapped]
+        });
+        parts.filter(|part| !part.is_empty()).collect()
+    }
+
+    /// Puts lands in one stack.
+    pub fn stack_lands(&mut self, ids: &[usize], alike: bool) {
+        let first = self.card_mut(ids[0]).clone();
+        let same = ids
+            .iter()
+            .all(|&id| self.card_mut(id).info.name == first.info.name);
+        // Ones that are alike go on collecting others, unless that is switched off.
+        let pile = if alike && same {
+            Pile::Alike
+        } else {
+            let numbers = self.cards.iter().filter_map(|c| match c.pile {
+                Pile::Made(number) => Some(number),
+                _ => None,
+            });
+            Pile::Made(numbers.max().unwrap_or(0) + 1)
+        };
+        for &id in ids {
+            self.card_mut(id).pile = pile;
+        }
+    }
+
     pub fn play_face_down(&mut self, id: usize, player: usize) {
         self.relocate(id, Zone::Battlefield, player);
         self.card_mut(id).face_down = true;
@@ -466,6 +533,7 @@ impl Game {
                 c.tapped,
                 c.face_down,
                 c.attached,
+                c.pile,
             )
         };
         (self.step, self.turn, self.active) == (other.step, other.turn, other.active)
@@ -879,5 +947,39 @@ mod tests {
         game.card_mut(id).side = 1;
         game.move_card(id, Zone::Graveyard, 0);
         assert_eq!(game.card_mut(id).side, 0);
+    }
+
+    #[test]
+    fn lands_stack_with_their_like_or_as_the_player_says() {
+        let mut game = new_game(2, true);
+        let lands: Vec<usize> = game
+            .cards
+            .iter()
+            .filter(|c| c.owner == 0 && c.kind() == Kind::Land)
+            .map(|c| c.id)
+            .take(4)
+            .collect();
+        for &id in &lands {
+            game.relocate(id, Zone::Battlefield, 0);
+        }
+        let sizes = |game: &Game, alike| -> Vec<usize> {
+            let piles = game.piles(game.zone(Zone::Battlefield, 0), alike);
+            piles.iter().map(Vec::len).collect()
+        };
+        assert_eq!(sizes(&game, true), [4]);
+        assert_eq!(sizes(&game, false), [1, 1, 1, 1]);
+        game.card_mut(lands[0]).tapped = true;
+        assert_eq!(sizes(&game, true), [3, 1]);
+        game.card_mut(lands[0]).tapped = false;
+        game.card_mut(lands[1]).pile = Pile::Alone;
+        assert_eq!(sizes(&game, true), [3, 1]);
+        game.stack_lands(&lands[1..3], true);
+        assert_eq!(sizes(&game, true), [4]);
+        game.stack_lands(&lands[1..3], false);
+        assert_eq!(sizes(&game, false), [1, 2, 1]);
+        game.add_counters(lands[3], "Charge", 1);
+        assert_eq!(sizes(&game, true), [1, 2, 1]);
+        game.relocate(lands[1], Zone::Hand, 0);
+        assert_eq!(game.card_mut(lands[1]).pile, Pile::Alike);
     }
 }

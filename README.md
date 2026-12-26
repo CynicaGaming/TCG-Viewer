@@ -31,6 +31,8 @@ click **Download Update**, then **Restart To Update**.
 | Right-click a card | add counters or a note, copy it, create its tokens, attach it, turn it face down, send it somewhere |
 | Drag with the right button from a card | point an arrow at a card or player; arrows clear when the phase changes |
 | Drop an Aura or Equipment on a permanent | attach it |
+| Drop a land on another land | stack them; matching lands do it by themselves unless you turn that off in **Settings** |
+| Drop a stacked land on empty table | take it out of the stack |
 | Click your library | draw |
 | Right-click a library | draw, look at, mill or exile any number, search, shuffle |
 | Click a graveyard or exile pile | see every card in it; right-click to shuffle it in |
