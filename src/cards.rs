@@ -96,6 +96,7 @@ impl CardInfo {
         !EXTRAS.contains(&self.layout.as_str())
             && !kind.starts_with("Token")
             && !kind.starts_with("Card")
+            && !kind.starts_with("Dungeon")
     }
 
     pub fn is_basic(&self) -> bool {

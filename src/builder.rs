@@ -3,7 +3,7 @@
 use super::*;
 use crate::decks::Section;
 
-const TYPES: [&str; 10] = [
+const TYPES: [&str; 12] = [
     "Any Type",
     "Creature",
     "Planeswalker",
@@ -14,6 +14,8 @@ const TYPES: [&str; 10] = [
     "Land",
     "Battle",
     "Legendary",
+    "Token",
+    "Extra",
 ];
 
 #[derive(Clone, PartialEq, Default)]
@@ -24,19 +26,20 @@ struct Query {
     kind: usize,
     /// 7 means 7 or more.
     mana_value: Option<u32>,
-    extras: bool,
 }
 
 impl Query {
     fn matches(&self, card: &CardInfo) -> bool {
-        (self.extras || card.playable())
-            && (self.colors.is_empty()
-                || card.color_identity.chars().all(|c| self.colors.contains(c)))
-            && (self.kind == 0
-                || card
-                    .faces
-                    .iter()
-                    .any(|f| f.type_line.contains(TYPES[self.kind])))
+        let is = |kind| card.faces.iter().any(|f| f.type_line.contains(kind));
+        let kind = match TYPES[self.kind] {
+            "Any Type" => true,
+            "Token" => !card.playable() && is("Token"),
+            // Emblems, dungeons, planes, schemes and so on.
+            "Extra" => !card.playable() && !is("Token"),
+            kind => card.playable() && is(kind),
+        };
+        kind && (self.colors.is_empty()
+            || card.color_identity.chars().all(|c| self.colors.contains(c)))
             && self.mana_value.is_none_or(|v| {
                 if v == 7 {
                     card.mana_value >= 7.0
@@ -138,6 +141,7 @@ impl App {
             }
             egui::ComboBox::from_id_salt("type")
                 .selected_text(TYPES[query.kind])
+                .height(400.0)
                 .show_ui(ui, |ui| {
                     for (i, name) in TYPES.iter().enumerate() {
                         ui.selectable_value(&mut query.kind, i, *name);
@@ -150,12 +154,12 @@ impl App {
             };
             egui::ComboBox::from_id_salt("cost")
                 .selected_text(label(query.mana_value))
+                .height(400.0)
                 .show_ui(ui, |ui| {
                     for value in std::iter::once(None).chain((0..=7).map(Some)) {
                         ui.selectable_value(&mut query.mana_value, value, label(value));
                     }
                 });
-            ui.checkbox(&mut query.extras, "Tokens And Extras");
             let count = self.builder.found.len();
             ui.label(
                 egui::RichText::new(format!("{count} Card{}", if count == 1 { "" } else { "s" }))
@@ -569,5 +573,28 @@ mod tests {
             }),
             ["Fire // Ice"]
         );
+    }
+
+    #[test]
+    fn tokens_and_extras_show_until_another_type_is_chosen() {
+        let mut token = sample("Bear", "Token Creature — Bear", "G");
+        token.layout = "token".into();
+        let mut emblem = sample("Bear Emblem", "Emblem — Bear", "");
+        emblem.layout = "emblem".into();
+        let cub = sample("Bear Cub", "Creature — Bear", "G");
+        let library = Library::new(vec![cub, token, emblem]);
+        let names = |kind: &str| {
+            let kind = TYPES.iter().position(|name| *name == kind).unwrap();
+            let query = Query {
+                kind,
+                ..Default::default()
+            };
+            let found = query.run(&library);
+            found.iter().map(|c| c.name.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(names("Any Type").len(), 3);
+        assert_eq!(names("Creature"), ["Bear Cub"]);
+        assert_eq!(names("Token"), ["Bear"]);
+        assert_eq!(names("Extra"), ["Bear Emblem"]);
     }
 }
