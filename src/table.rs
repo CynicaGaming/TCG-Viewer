@@ -228,7 +228,7 @@ impl App {
 
     fn drop_cards(&mut self, id: usize, zone: Zone, player: usize, pos: Option<Pos2>) {
         let ids = self.group(id);
-        if zone == Zone::Battlefield && self.drop_lands(&ids, player, pos) {
+        if zone == Zone::Battlefield && self.drop_on_stack(&ids, player, pos) {
             return;
         }
         for &id in &ids {
@@ -449,11 +449,10 @@ impl App {
         self.box_select(ui, &ground);
         // Attached cards are drawn with the one they are on.
         let cards = self.game.zone(Zone::Battlefield, player);
-        let behind = |c: &Card| matches!(c.kind(), Kind::Land | Kind::Artifact | Kind::Enchantment);
         let (mut back, front): (Vec<_>, Vec<_>) = cards
             .into_iter()
             .filter(|c| c.attached.is_none())
-            .partition(behind);
+            .partition(Card::behind);
         back.sort_by_key(|c| c.kind() != Kind::Land);
         let (upper, lower) = rect.split_top_bottom_at_fraction(0.5);
         let rows = if top {
@@ -537,7 +536,7 @@ impl App {
             .collect()
     }
 
-    /// The lands shown in one stack with this card, itself included. `whole` counts those that
+    /// The cards shown in one stack with this one, itself included. `whole` counts those that
     /// are only apart because they are tapped or untapped.
     pub fn pile_of(&self, id: usize, whole: bool) -> Vec<usize> {
         let Some(card) = self.game.cards.iter().find(|c| c.id == id) else {
@@ -556,18 +555,17 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// Stacks lands dropped on another land, and takes one out that is dropped beside its stack.
+    /// Stacks lands and tokens dropped on another, and takes one out that is dropped beside its
+    /// stack.
     /// Whether that was all there was to do.
-    fn drop_lands(&mut self, ids: &[usize], player: usize, pos: Option<Pos2>) -> bool {
-        let mine = |id: usize| {
-            self.game.cards.iter().any(|c| {
-                c.id == id
-                    && c.zone == Zone::Battlefield
-                    && c.controller == player
-                    && c.kind() == Kind::Land
-            })
-        };
-        if !ids.iter().all(|&id| mine(id)) {
+    fn drop_on_stack(&mut self, ids: &[usize], player: usize, pos: Option<Pos2>) -> bool {
+        let cards = self.game.zone(Zone::Battlefield, player);
+        let mine = |id: usize| cards.iter().find(|c| c.id == id && c.stacks());
+        // An Aura or Equipment is dropped on something to attach it.
+        if !ids
+            .iter()
+            .all(|&id| mine(id).is_some_and(|c| !c.attaches()))
+        {
             return false;
         }
         let under = |(_, rect): &&(usize, Rect)| pos.is_some_and(|pos| rect.contains(pos));
@@ -582,12 +580,13 @@ impl App {
         if ids.iter().all(|id| pile.contains(id)) {
             return true; // let go where it already was
         }
-        if !mine(onto) {
+        let row = |id: usize| mine(id).map(Card::behind);
+        if row(onto).is_none() || ids.iter().any(|&id| row(id) != row(onto)) {
             return false;
         }
         pile.retain(|id| !ids.contains(id));
         pile.extend(ids);
-        self.game.stack_lands(&pile, self.settings.stack);
+        self.game.stack_cards(&pile, self.settings.stack);
         for &id in ids {
             self.game.move_card(id, Zone::Battlefield, player); // to the front
         }
@@ -595,10 +594,10 @@ impl App {
     }
 
     /// Cards side by side in the middle, shrinking and then overlapping when they run out of
-    /// room. Attached cards peek out above, and stacked lands to the left. Returns the clicked card.
+    /// room. Attached cards peek out above, and stacked ones to the left. Returns the clicked card.
     fn row(&mut self, ui: &mut Ui, rect: Rect, piles: &[Vec<Card>]) -> Option<Card> {
         const PEEK: f32 = 0.16;
-        // Only a land in a stack of its own can have something attached.
+        // Only a card in a stack of its own can have something attached.
         let fronts: Vec<&Card> = piles.iter().filter_map(|pile| pile.last()).collect();
         let attached: Vec<Vec<Card>> = fronts.iter().map(|c| self.attachments(c.id)).collect();
         // How far each card in a stack is from the next, for a card one high.
@@ -660,7 +659,12 @@ impl App {
             }
             if pile.len() > 1 {
                 let size = (height * 0.12).clamp(12.0, 24.0);
-                let corner = spot.right_bottom() - vec2(size * 1.1, size * 0.9);
+                // The card's own top right corner, away from its name and numbers.
+                let corner = if card.tapped {
+                    spot.right_bottom() - vec2(size * 0.9, size * 0.9)
+                } else {
+                    spot.right_top() + vec2(-size * 0.9, size * 0.9)
+                };
                 badge(
                     ui.painter(),
                     corner,

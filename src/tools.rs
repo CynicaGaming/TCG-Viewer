@@ -10,7 +10,7 @@ use eframe::egui::{
 
 use crate::{
     ACCENT, App, CARD_RATIO, DIM, INK, TEXT,
-    cards::{CardInfo, Kind, fold},
+    cards::{CardInfo, fold},
     game::{COUNTERS, Card, Pile, Target, Zone},
 };
 
@@ -92,7 +92,7 @@ impl App {
                     self.tap(&ids, !card.tapped);
                 }
                 self.counter_menu(ui, card, &ids);
-                self.land_menu(ui, card, &ids);
+                self.stack_menu(ui, card, &ids);
             }
             if matches!(card.zone, Zone::Battlefield | Zone::Stack) {
                 if item(ui, "Point At...") {
@@ -158,39 +158,42 @@ impl App {
         });
     }
 
-    fn land_menu(&mut self, ui: &mut Ui, card: &Card, ids: &[usize]) {
-        let land = |id: &usize| {
-            self.game
-                .cards
-                .iter()
-                .any(|c| c.id == *id && c.kind() == Kind::Land && c.controller == card.controller)
+    fn stack_menu(&mut self, ui: &mut Ui, card: &Card, ids: &[usize]) {
+        let fits = |id: &usize| {
+            self.game.cards.iter().any(|c| {
+                c.id == *id
+                    && c.stacks()
+                    && c.controller == card.controller
+                    && c.behind() == card.behind()
+            })
         };
-        if !ids.iter().all(land) {
+        if !ids.iter().all(fits) {
             return;
         }
         let pile = self.pile_of(card.id, false);
         let whole = self.pile_of(card.id, true);
         let apart = ids.iter().any(|id| !whole.contains(id));
         let back = card.pile == Pile::Alone && self.settings.stack;
-        if (apart || back) && item(ui, "Stack Lands") {
-            // From one alone, gather every land like it, so this undoes Unstack Lands.
+        if (apart || back) && item(ui, "Stack Cards") {
+            // From one alone, gather every card like it, so this undoes Unstack Cards.
             let like = |c: &&Card| {
                 c.zone == Zone::Battlefield
                     && c.controller == card.controller
-                    && c.info.name == card.info.name
+                    && c.info.id == card.info.id
+                    && c.token == card.token
                     && c.pile == Pile::Alone
             };
             let mut ids = ids.to_vec();
             if !apart {
                 ids.extend(self.game.cards.iter().filter(like).map(|c| c.id));
             }
-            self.game.stack_lands(&ids, self.settings.stack);
+            self.game.stack_cards(&ids, self.settings.stack);
         }
         if pile.len() > 1 {
             if ids.len() < pile.len() && item(ui, &format!("Select All {}", pile.len())) {
                 self.selected.clone_from(&pile);
             }
-            if item(ui, "Unstack Lands") {
+            if item(ui, "Unstack Cards") {
                 whole
                     .iter()
                     .for_each(|&id| self.game.card_mut(id).pile = Pile::Alone);

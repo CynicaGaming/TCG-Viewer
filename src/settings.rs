@@ -31,7 +31,7 @@ const LAYOUT: [(&str, &[&str]); 6] = [
             "Stone",
             "Animations",
             "Raised Card Size",
-            "Stack Matching Lands",
+            "Stack Lands And Tokens",
             "Game Log",
         ],
     ),
@@ -77,7 +77,7 @@ pub struct Settings {
     pub stone: usize,
     pub speed: usize,
     pub raised: usize,
-    /// Whether lands that are alike are shown as one stack.
+    /// Whether lands and tokens that are alike are shown as one stack.
     pub stack: bool,
     pub log: bool,
     pub name: String,
@@ -135,7 +135,7 @@ impl Settings {
         [
             ("Flavor Text", &mut self.flavor),
             ("Reminder Text", &mut self.reminders),
-            ("Stack Matching Lands", &mut self.stack),
+            ("Stack Lands And Tokens", &mut self.stack),
             ("Game Log", &mut self.log),
             ("Untap Automatically", &mut self.rules.untap),
             ("Draw Automatically", &mut self.rules.draw),
@@ -505,7 +505,7 @@ impl App {
                 pick(ui, "Stone", STONES, &mut s.stone);
                 pick(ui, "Animations", SPEEDS, &mut s.speed);
                 pick(ui, "Raised Card Size", SIZES, &mut s.raised);
-                switch(ui, "Stack Matching Lands", &mut s.stack);
+                switch(ui, "Stack Lands And Tokens", &mut s.stack);
                 switch(ui, "Game Log", &mut s.log);
             }
             Section::Game => {

@@ -58,11 +58,11 @@ pub struct Card {
     pub token: bool,
     /// The card it is attached to, for Auras and Equipment.
     pub attached: Option<usize>,
-    /// Only used for lands.
+    /// Only used for lands and tokens.
     pub pile: Pile,
 }
 
-/// Which other lands a land is shown in one stack with.
+/// Which other cards a land or token is shown in one stack with.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Pile {
     /// The ones like it, if the player has that switched on.
@@ -111,6 +111,16 @@ impl Card {
 
     pub fn kind(&self) -> Kind {
         self.face().kind()
+    }
+
+    /// Whether it can be in a stack with others on the battlefield.
+    pub fn stacks(&self) -> bool {
+        self.kind() == Kind::Land || self.token
+    }
+
+    /// Whether it goes in the row nearest its player.
+    pub fn behind(&self) -> bool {
+        matches!(self.kind(), Kind::Land | Kind::Artifact | Kind::Enchantment)
     }
 
     pub fn count(&self, kind: &str) -> i32 {
@@ -464,16 +474,19 @@ impl Game {
         self.record(player, &format!("points {{}} at {name}"), info);
     }
 
-    /// A player's lands and other cards on the battlefield as they are shown: each stack of lands
+    /// A player's cards on the battlefield as they are shown: each stack of lands or tokens
     /// together, its front card last, with tapped ones in a stack of their own.
     pub fn piles(&self, cards: Vec<Card>, alike: bool) -> Vec<Vec<Card>> {
         let key = |card: &Card| {
             let plain = !card.face_down && card.counters.is_empty() && card.note.is_empty();
             let host = self.cards.iter().any(|c| c.attached == Some(card.id));
             match card.pile {
-                _ if card.kind() != Kind::Land || host => None,
-                Pile::Alike if alike && plain => Some((0, card.info.name.clone(), card.side)),
-                Pile::Made(number) => Some((number, String::new(), 0)),
+                _ if !card.stacks() || host => None,
+                Pile::Alike if alike && plain => {
+                    // By id, because tokens of one name can have different numbers.
+                    Some((0, card.info.id.clone(), card.side, card.token))
+                }
+                Pile::Made(number) => Some((number, String::new(), 0, card.behind())),
                 _ => None,
             }
         };
@@ -495,12 +508,12 @@ impl Game {
         parts.filter(|part| !part.is_empty()).collect()
     }
 
-    /// Puts lands in one stack.
-    pub fn stack_lands(&mut self, ids: &[usize], alike: bool) {
+    /// Puts lands or tokens in one stack.
+    pub fn stack_cards(&mut self, ids: &[usize], alike: bool) {
         let first = self.card_mut(ids[0]).clone();
         let same = ids
             .iter()
-            .all(|&id| self.card_mut(id).info.name == first.info.name);
+            .all(|&id| self.card_mut(id).info.id == first.info.id);
         // Ones that are alike go on collecting others, unless that is switched off.
         let pile = if alike && same {
             Pile::Alike
@@ -973,13 +986,39 @@ mod tests {
         game.card_mut(lands[0]).tapped = false;
         game.card_mut(lands[1]).pile = Pile::Alone;
         assert_eq!(sizes(&game, true), [3, 1]);
-        game.stack_lands(&lands[1..3], true);
+        game.stack_cards(&lands[1..3], true);
         assert_eq!(sizes(&game, true), [4]);
-        game.stack_lands(&lands[1..3], false);
+        game.stack_cards(&lands[1..3], false);
         assert_eq!(sizes(&game, false), [1, 2, 1]);
         game.add_counters(lands[3], "Charge", 1);
         assert_eq!(sizes(&game, true), [1, 2, 1]);
         game.relocate(lands[1], Zone::Hand, 0);
         assert_eq!(game.card_mut(lands[1]).pile, Pile::Alike);
+    }
+
+    #[test]
+    fn only_tokens_that_are_the_same_stack() {
+        let mut game = new_game(2, true);
+        let token = |id: &str, stats: &str| {
+            let mut info = sample("Soldier", "Token Creature — Soldier", "W");
+            info.id = id.into();
+            info.faces[0].stats = stats.into();
+            Arc::new(info)
+        };
+        let (small, big) = (token("a", "1/1"), token("b", "2/2"));
+        for info in [&small, &small, &big, &small] {
+            game.create_token(info, 0);
+        }
+        let sizes = |game: &Game| -> Vec<usize> {
+            let piles = game.piles(game.zone(Zone::Battlefield, 0), true);
+            piles.iter().map(Vec::len).collect()
+        };
+        assert_eq!(sizes(&game), [3, 1]);
+        let last = game.cards.len() - 1;
+        game.add_counters(last, "+1/+1", 1);
+        assert_eq!(sizes(&game), [2, 1, 1]);
+        // The same card, but not a token, stays apart.
+        game.card_mut(last - 2).token = false;
+        assert_eq!(sizes(&game), [1, 1, 1, 1]);
     }
 }
