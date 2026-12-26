@@ -1,0 +1,1071 @@
+//! The table: one open battlefield, with you at the bottom and your opponents along the top.
+
+use std::sync::Arc;
+
+use eframe::egui::{
+    self, Align, Align2, Color32, FontId, Id, Layout, Popup, PopupCloseBehavior, Pos2, Rect,
+    Response, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
+};
+
+use crate::{
+    ACCENT, App, CARD_RATIO, DIM, INK, LINE, LOST, MAT, TEXT, View,
+    cards::Kind,
+    game::{Card, STEPS, Target, Zone},
+    line,
+    lobby::LIMITS,
+    tools::Browse,
+};
+
+const BAR: f32 = 46.0;
+/// A step to jump to, by its place in `STEPS`.
+const PHASES: [(&str, usize); 5] = [
+    ("Beginning", 0),
+    ("Main 1", 3),
+    ("Combat", 4),
+    ("Main 2", 9),
+    ("End", 10),
+];
+
+/// Where everything goes. Nothing overlaps, so a dropped card always has one target.
+struct Spots {
+    opponents: Vec<Rect>,
+    field: Rect,
+    piles: Rect,
+    /// Your commander, with the turn buttons below it.
+    corner: Rect,
+    hand: Rect,
+    bar: Rect,
+}
+
+fn spots(area: Rect, opponents: usize) -> Spots {
+    let hand_height = (area.height() * 0.16).clamp(110.0, 230.0);
+    let header = header_height(area);
+    let bar_top = area.bottom() - BAR;
+    let hand_top = bar_top - hand_height;
+    // The two halves of the battlefield are equally high.
+    let middle = (area.top() + header + hand_top) / 2.0;
+    let each = area.width() / opponents as f32;
+    let column = |i: usize| {
+        Rect::from_min_max(
+            pos2(area.left() + i as f32 * each, area.top()),
+            pos2(area.left() + (i + 1) as f32 * each, middle),
+        )
+    };
+    let mine = Rect::from_min_max(pos2(area.left(), middle), area.max);
+    let left = mine.left() + (mine.height() / 3.0 * CARD_RATIO).clamp(76.0, 150.0);
+    let right = mine.right() - 190.0;
+    Spots {
+        opponents: (0..opponents).map(column).collect(),
+        field: Rect::from_min_max(pos2(left, middle), pos2(right, hand_top)),
+        piles: Rect::from_min_max(mine.min, pos2(left, mine.bottom())),
+        corner: Rect::from_min_max(pos2(right, middle), mine.max),
+        hand: Rect::from_min_max(pos2(left, hand_top), pos2(right, bar_top)),
+        bar: Rect::from_min_max(pos2(left, bar_top), pos2(right, mine.bottom())),
+    }
+}
+
+/// An opponent's hand and name plate.
+fn header_height(area: Rect) -> f32 {
+    (area.height() * 0.1).clamp(84.0, 130.0)
+}
+
+/// Where card `i` of a hand goes: its upright box and how far it leans. The cards spread like a
+/// fan around the middle, and the ends hang lower.
+fn fan(middle_top: Pos2, count: usize, width: f32, room: f32, i: usize) -> (Rect, f32) {
+    let step = if count > 1 {
+        ((room - width) / (count - 1) as f32).min(width * 0.98)
+    } else {
+        0.0
+    };
+    let from_middle = i as f32 - (count as f32 - 1.0) / 2.0;
+    let lean = from_middle * (0.24 / count as f32).min(0.035);
+    let drop = from_middle * lean * step * 0.5;
+    let top = middle_top + vec2(from_middle * step - width / 2.0, drop);
+    (
+        Rect::from_min_size(top, vec2(width, width / CARD_RATIO)),
+        lean,
+    )
+}
+
+impl App {
+    pub fn table(&mut self, ui: &mut Ui) {
+        // Every action happens on a click, a drop or a key, so only then is a copy worth keeping.
+        let acting = ui.input(|i| {
+            i.pointer.any_released()
+                || i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Key { .. }))
+        });
+        let before = acting.then(|| self.game.clone());
+        let taken_back = self.history.len();
+        self.shortcuts(ui.ctx());
+        self.last_places = std::mem::take(&mut self.places);
+        self.plates.clear();
+        self.dragged = egui::DragAndDrop::payload::<usize>(ui.ctx())
+            .map(|id| self.group(*id))
+            .unwrap_or_default();
+        if self.settings.log {
+            egui::Panel::right("side")
+                .exact_size(210.0)
+                .show(ui, |ui| self.game_log(ui));
+        }
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                let area = ui.max_rect();
+                self.surface(ui, area);
+                let count = self.game.players.len();
+                let spots = spots(area, (count - 1).max(1)); // alone, the other side stays empty
+                let line = spots.opponents[0].bottom();
+                ui.painter().hline(
+                    area.x_range().shrink(area.width() * 0.08),
+                    line,
+                    Stroke::new(1.0, ACCENT.gamma_multiply(0.35)),
+                );
+                for (i, rect) in spots.opponents.iter().take(count - 1).enumerate() {
+                    self.opponent(ui, *rect, header_height(area), (self.me + 1 + i) % count);
+                }
+                self.field(ui, spots.field, self.me, false);
+                let height = spots.piles.height() / 3.0;
+                for (i, zone) in [Zone::Exile, Zone::Graveyard, Zone::Library]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let min = spots.piles.min + vec2(0.0, i as f32 * height);
+                    self.pile(
+                        ui,
+                        Rect::from_min_size(min, vec2(spots.piles.width(), height)),
+                        zone,
+                        self.me,
+                    );
+                }
+                self.corner(ui, spots.corner);
+                self.hand(ui, spots.hand);
+                self.bar(ui, spots.bar);
+                self.stack(ui, area, line);
+                self.arrows(ui);
+                self.show_notice(ui, pos2(area.center().x, line));
+                let menu = Rect::from_min_size(area.min + vec2(10.0, 8.0), vec2(34.0, 30.0));
+                ui.scope_builder(UiBuilder::new().max_rect(menu), |ui| self.menu(ui));
+            });
+        self.browse_window(ui.ctx());
+        self.token_window(ui.ctx());
+
+        // Dragged cards follow the pointer.
+        if let Some(pos) = ui.ctx().pointer_interact_pos() {
+            let layer = egui::LayerId::new(egui::Order::Tooltip, Id::unique("dragged"));
+            let painter = ui.ctx().layer_painter(layer);
+            for (i, id) in self.dragged.clone().into_iter().enumerate() {
+                let rect = Rect::from_center_size(
+                    pos + Vec2::splat(i as f32 * 14.0),
+                    vec2(100.0, 100.0 / CARD_RATIO),
+                );
+                let card = Card {
+                    tapped: false,
+                    ..self.game.card_mut(id).clone()
+                };
+                self.paint_card(&painter, rect, 0.0, &card, card.face_down, 0.0);
+            }
+        }
+
+        if let Some(before) =
+            before.filter(|before| self.history.len() == taken_back && !before.same(&self.game))
+        {
+            self.history.push(before);
+            if self.history.len() > 200 {
+                self.history.remove(0);
+            }
+        }
+    }
+
+    /// The stone table, filling the space without being stretched.
+    pub fn surface(&self, ui: &Ui, area: Rect) {
+        let size = self.board.resolution_vec2();
+        let shown = area.size() / (size * (area.width() / size.x).max(area.height() / size.y));
+        let uv = Rect::from_center_size(pos2(0.5, 0.5), shown);
+        ui.painter()
+            .image(self.board.id(), area, uv, Color32::WHITE);
+    }
+
+    fn menu(&mut self, ui: &mut Ui) {
+        ui.menu_button(egui::RichText::new("☰").size(18.0), |ui| {
+            if ui.button("Decks").clicked() {
+                self.view = View::Decks;
+            }
+            if ui.button("Main Menu").clicked() {
+                self.view = View::Home;
+            }
+            ui.separator();
+            ui.toggle_value(&mut self.settings.log, "Game Log");
+            ui.toggle_value(&mut self.show_keywords, "Keywords");
+            if ui.button("Settings").clicked() {
+                self.open_settings();
+            }
+        });
+    }
+
+    /// Takes cards dropped on a zone, and shows an outline while one is over it.
+    fn drop_zone(&mut self, ui: &mut Ui, rect: Rect, zone: Zone, player: usize) -> Response {
+        let response = ui.interact(
+            rect,
+            Id::unique(("zone", zone as u8, player)),
+            Sense::click_and_drag(),
+        );
+        if response.dnd_hover_payload::<usize>().is_some() {
+            ui.painter().rect(
+                rect.shrink(2.0),
+                8.0,
+                ACCENT.gamma_multiply(0.08),
+                Stroke::new(2.0, ACCENT),
+                StrokeKind::Inside,
+            );
+        }
+        if let Some(id) = response.dnd_release_payload::<usize>() {
+            self.drop_cards(*id, zone, player, ui.ctx().pointer_latest_pos());
+        }
+        response
+    }
+
+    fn drop_cards(&mut self, id: usize, zone: Zone, player: usize, pos: Option<Pos2>) {
+        let ids = self.group(id);
+        for &id in &ids {
+            let card = self.game.card_mut(id).clone();
+            // An Aura or Equipment dropped on another permanent is attached to it.
+            let onto = |(other, rect): &&(usize, Rect)| {
+                !ids.contains(other) && pos.is_some_and(|pos| rect.contains(pos))
+            };
+            let host = self
+                .last_places
+                .iter()
+                .rev()
+                .find(onto)
+                .map(|(host, _)| *host);
+            match host.filter(|_| {
+                card.zone == Zone::Battlefield && zone == Zone::Battlefield && card.attaches()
+            }) {
+                Some(host) => self.game.attach(id, host),
+                // Playing it makes spells use the stack and commanders pay their tax.
+                None if zone == Zone::Battlefield
+                    && matches!(card.zone, Zone::Hand | Zone::Command) =>
+                {
+                    self.game.play(id)
+                }
+                None => self.game.move_card(id, zone, player),
+            }
+        }
+        if zone != Zone::Battlefield {
+            self.selected.clear();
+        }
+    }
+
+    /// An opponent: hand and name at the top, piles on the right, battlefield in between.
+    fn opponent(&mut self, ui: &mut Ui, rect: Rect, header: f32, player: usize) {
+        let pile_height = rect.height() / 4.0;
+        let pile_width = (pile_height * CARD_RATIO).min(rect.width() * 0.17);
+        let (rest, piles) = rect.split_left_right_at_x(rect.right() - pile_width - 4.0);
+        for (i, zone) in [Zone::Library, Zone::Command, Zone::Graveyard, Zone::Exile]
+            .into_iter()
+            .enumerate()
+        {
+            let min = piles.min + vec2(0.0, i as f32 * pile_height);
+            self.pile(
+                ui,
+                Rect::from_min_size(min, vec2(pile_width, pile_height)),
+                zone,
+                player,
+            );
+        }
+        let (top, field) = rest.split_top_bottom_at_y(rest.top() + header);
+        self.field(ui, field, player, true);
+
+        // Only the lower edge of the hand shows. The fan is turned to face the other way.
+        let count = self.game.zone(Zone::Hand, player).len();
+        let width = header * 0.62;
+        let shown = header - 48.0;
+        let painter = ui.painter_at(top);
+        for i in 0..count {
+            let (card, lean) = fan(
+                pos2(top.center().x, 0.0),
+                count,
+                width,
+                top.width() * 0.6,
+                i,
+            );
+            let hang = card.top(); // the ends of this fan sit higher instead
+            let card = card.translate(vec2(0.0, top.top() + shown - 2.0 * hang - card.height()));
+            self.printer.paint_back(&painter, card, -lean);
+        }
+        let plate = Rect::from_center_size(
+            pos2(top.center().x, top.bottom() - 24.0),
+            vec2(top.width().min(230.0), 44.0),
+        );
+        self.plate(ui, plate, player);
+    }
+
+    /// Name and life. Clicking it opens everything else that is counted for a player.
+    fn plate(&mut self, ui: &mut Ui, rect: Rect, player: usize) {
+        let response = ui.interact(rect, Id::unique(("plate", player)), Sense::click());
+        self.plates.push((player, rect));
+        let picking = self.aim.is_some();
+        if response.clicked() {
+            self.aim_at(Target::Player(player));
+        }
+        let edge = if self.game.active == player {
+            Stroke::new(2.0, ACCENT)
+        } else {
+            Stroke::new(1.0, LINE)
+        };
+        let fill = if response.hovered() {
+            MAT
+        } else {
+            Color32::from_black_alpha(185)
+        };
+        ui.painter().rect(rect, 8.0, fill, edge, StrokeKind::Inside);
+        let portrait =
+            Rect::from_min_size(rect.min, vec2(rect.height(), rect.height())).shrink(5.0);
+        let commander = self
+            .game
+            .cards
+            .iter()
+            .find(|c| c.commander && c.owner == player);
+        let art = commander
+            .map(|c| Arc::clone(&c.info))
+            .and_then(|card| self.images.art(&card.faces[0]));
+        if let Some((texture, size)) = art {
+            let square = vec2((size.y / size.x).min(1.0), (size.x / size.y).min(1.0));
+            ui.painter().image(
+                texture,
+                portrait,
+                Rect::from_center_size(pos2(0.5, square.y / 2.0), square),
+                Color32::WHITE,
+            );
+        }
+        let p = &self.game.players[player];
+        let left = if art.is_some() {
+            portrait.right() + 9.0
+        } else {
+            rect.left() + 12.0
+        };
+        let life = FontId::proportional(26.0);
+        let life = ui.painter().text(
+            rect.right_center() - vec2(12.0, 0.0),
+            Align2::RIGHT_CENTER,
+            p.life.to_string(),
+            life,
+            TEXT,
+        );
+        let (note, color) = self.note(player);
+        let width = life.left() - left - 8.0;
+        line(
+            ui.painter(),
+            pos2(left, rect.top() + 5.0),
+            width,
+            &p.name,
+            15.0,
+            TEXT,
+        );
+        line(
+            ui.painter(),
+            pos2(left, rect.top() + 24.0),
+            width,
+            &note,
+            12.0,
+            color,
+        );
+        if !picking {
+            self.player_popup(&response, player);
+        }
+    }
+
+    /// Why a player lost, or else what they are close to losing to.
+    fn note(&self, player: usize) -> (String, Color32) {
+        if let Some(reason) = self.game.loss(player) {
+            return (format!("Lost: {reason}"), LOST);
+        }
+        let p = &self.game.players[player];
+        let mut parts = vec![format!("Hand {}", self.game.zone(Zone::Hand, player).len())];
+        let damage = p.commander_damage.iter().max().copied().unwrap_or(0);
+        if damage > 0 {
+            parts.push(format!("Commander {damage}/21"));
+        }
+        if p.poison > 0 {
+            parts.push(format!("Poison {}/10", p.poison));
+        }
+        for (label, n) in [("Energy", p.energy), ("Experience", p.experience)] {
+            if n > 0 {
+                parts.push(format!("{label} {n}"));
+            }
+        }
+        (parts.join(", "), DIM)
+    }
+
+    fn player_popup(&mut self, plate: &Response, player: usize) {
+        Popup::from_toggle_button_response(plate)
+            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.set_width(210.0);
+                let names: Vec<String> = self.game.players.iter().map(|p| p.name.clone()).collect();
+                let commander = self.game.commander;
+                let p = &mut self.game.players[player];
+                counter(ui, "Life", &mut p.life);
+                counter(ui, "Poison", &mut p.poison);
+                counter(ui, "Energy", &mut p.energy);
+                counter(ui, "Experience", &mut p.experience);
+                for n in [&mut p.poison, &mut p.energy, &mut p.experience] {
+                    *n = (*n).max(0);
+                }
+                if commander {
+                    ui.separator();
+                    ui.label(egui::RichText::new("Commander Damage From").color(DIM));
+                    for (from, damage) in p
+                        .commander_damage
+                        .iter_mut()
+                        .enumerate()
+                        .filter(|(from, _)| *from != player)
+                    {
+                        let before = *damage;
+                        counter(ui, &names[from], damage);
+                        *damage = (*damage).max(0);
+                        p.life -= *damage - before; // commander damage is also ordinary damage (120.3a)
+                    }
+                }
+                if self.local.is_some() && player != self.me {
+                    ui.separator();
+                    if ui.button("Sit Here").clicked() {
+                        self.sit(player);
+                        ui.close();
+                    }
+                }
+            });
+    }
+
+    /// One player's half of the battlefield. Creatures sit nearest the middle of the table and
+    /// lands nearest their player.
+    fn field(&mut self, ui: &mut Ui, rect: Rect, player: usize, top: bool) {
+        let ground = self.drop_zone(ui, rect, Zone::Battlefield, player);
+        self.box_select(ui, &ground);
+        // Attached cards are drawn with the one they are on.
+        let cards = self.game.zone(Zone::Battlefield, player);
+        let behind = |c: &Card| matches!(c.kind(), Kind::Land | Kind::Artifact | Kind::Enchantment);
+        let (mut back, front): (Vec<_>, Vec<_>) = cards
+            .into_iter()
+            .filter(|c| c.attached.is_none())
+            .partition(behind);
+        back.sort_by_key(|c| c.kind() != Kind::Land);
+        let (upper, lower) = rect.split_top_bottom_at_fraction(0.5);
+        let rows = if top {
+            [(lower, front), (upper, back)]
+        } else {
+            [(upper, front), (lower, back)]
+        };
+        for (area, cards) in rows {
+            if let Some(card) = self.row(ui, area.shrink2(vec2(6.0, 0.0)), &cards)
+                && !self.aim_at(Target::Card(card.id))
+            {
+                if ui.input(|i| i.modifiers.shift || i.modifiers.command) {
+                    match self.selected.iter().position(|id| *id == card.id) {
+                        Some(i) => _ = self.selected.remove(i),
+                        None => self.selected.push(card.id),
+                    }
+                } else {
+                    self.tap(&self.group(card.id), !card.tapped);
+                }
+            }
+        }
+    }
+
+    /// Dragging over empty table selects the cards in the box, and a click selects none.
+    fn box_select(&mut self, ui: &Ui, ground: &Response) {
+        if ground.clicked() {
+            self.selected.clear();
+            self.aim = None;
+        }
+        let Some(pointer) = ui.ctx().pointer_latest_pos() else {
+            return;
+        };
+        if ground.drag_started_by(egui::PointerButton::Primary) {
+            self.box_start = ui.input(|i| i.pointer.press_origin());
+        }
+        let Some(start) = self
+            .box_start
+            .filter(|_| ground.dragged() || ground.drag_stopped())
+        else {
+            return;
+        };
+        let area = Rect::from_two_pos(start, pointer);
+        let color = Color32::from_rgb(120, 200, 235);
+        ui.painter().rect(
+            area,
+            2.0,
+            color.gamma_multiply(0.12),
+            Stroke::new(1.5, color),
+            StrokeKind::Inside,
+        );
+        self.selected = self
+            .last_places
+            .iter()
+            .filter(|(_, rect)| area.intersects(*rect))
+            .map(|(id, _)| *id)
+            .collect();
+        self.selected.retain(|&id| {
+            self.game
+                .cards
+                .iter()
+                .any(|c| c.id == id && c.zone == Zone::Battlefield)
+        });
+        if ground.drag_stopped() {
+            self.box_start = None;
+        }
+    }
+
+    /// Everything attached to a card, and what is attached to that.
+    fn attachments(&self, host: usize) -> Vec<Card> {
+        let direct: Vec<Card> = self
+            .game
+            .cards
+            .iter()
+            .filter(|c| c.attached == Some(host) && c.zone == Zone::Battlefield)
+            .cloned()
+            .collect();
+        direct
+            .into_iter()
+            .flat_map(|card| std::iter::once(card.clone()).chain(self.attachments(card.id)))
+            .collect()
+    }
+
+    /// Cards side by side in the middle, shrinking and then overlapping when they run out of
+    /// room. Attached cards peek out above. Returns the clicked card.
+    fn row(&mut self, ui: &mut Ui, rect: Rect, cards: &[Card]) -> Option<Card> {
+        const PEEK: f32 = 0.16;
+        let attached: Vec<Vec<Card>> = cards.iter().map(|c| self.attachments(c.id)).collect();
+        let most = attached.iter().map(Vec::len).max().unwrap_or(0) as f32;
+        let full = (rect.height() - 8.0) / (1.0 + PEEK * most);
+        let units: f32 = cards
+            .iter()
+            .map(|c| if c.tapped { 1.0 } else { CARD_RATIO })
+            .sum();
+        let gap = 6.0;
+        let height = ((rect.width() - gap * cards.len() as f32) / units.max(0.1))
+            .clamp(full.min(92.0), full);
+        let width = |c: &Card| {
+            if c.tapped {
+                height
+            } else {
+                height * CARD_RATIO
+            }
+        };
+        let total: f32 = cards.iter().map(|c| width(c) + gap).sum::<f32>() - gap;
+        let widest = cards.iter().map(width).fold(0.0, f32::max);
+        let squeeze = ((rect.width() - widest) / (total - widest).max(1.0)).clamp(0.0, 1.0);
+        let mut x = rect.center().x - total.min(rect.width()) / 2.0;
+        let mut clicked = None;
+        for (card, attached) in cards.iter().zip(attached) {
+            let size = |c: &Card| {
+                vec2(
+                    width(c),
+                    if c.tapped {
+                        height * CARD_RATIO
+                    } else {
+                        height
+                    },
+                )
+            };
+            let middle = pos2(
+                x + width(card) / 2.0,
+                rect.center().y + PEEK * height * most / 2.0,
+            );
+            let spot = Rect::from_center_size(middle, size(card));
+            for (i, other) in attached.iter().enumerate().rev() {
+                let top = spot.top() - PEEK * height * (i + 1) as f32;
+                let place =
+                    Rect::from_min_size(pos2(middle.x - width(other) / 2.0, top), size(other));
+                if self.card(ui, place, other, other.face_down).clicked() {
+                    clicked = Some(other.clone());
+                }
+            }
+            if self.card(ui, spot, card, card.face_down).clicked() {
+                clicked = Some(card.clone());
+            }
+            x += (width(card) + gap) * squeeze;
+        }
+        clicked
+    }
+
+    /// Library, graveyard, exile or command zone, with its number of cards.
+    fn pile(&mut self, ui: &mut Ui, rect: Rect, zone: Zone, player: usize) {
+        let base = self.drop_zone(ui, rect, zone, player);
+        let mut response = base.clone();
+        let cards = self.game.zone(zone, player);
+        let tax = 2 * self.game.players[player].commander_casts;
+        let label = match zone {
+            Zone::Command if tax > 0 => format!("Tax +{tax}"), // 903.8
+            Zone::Command => "Commander".into(),
+            _ => format!("{zone:?} {}", cards.len()),
+        };
+        let height = (rect.height() - 24.0).min((rect.width() - 12.0) / CARD_RATIO);
+        let spot = Rect::from_center_size(
+            rect.center() - vec2(0.0, 8.0),
+            vec2(height * CARD_RATIO, height),
+        );
+        ui.painter().rect(
+            spot,
+            5.0,
+            Color32::from_black_alpha(80),
+            Stroke::new(1.0, LINE.gamma_multiply(0.7)),
+            StrokeKind::Inside,
+        );
+        let size = if rect.width() < 70.0 { 9.5 } else { 11.5 };
+        let below = pos2(rect.center().x, spot.bottom() + 9.0);
+        ui.painter().text(
+            below,
+            Align2::CENTER_CENTER,
+            label,
+            FontId::proportional(size),
+            TEXT,
+        );
+        if zone == Zone::Command {
+            // Two commanders overlap so both names show.
+            let offset = (cards.len().saturating_sub(1) as f32 * spot.height() * 0.2)
+                .min(spot.height() * 0.4);
+            for (i, card) in cards.iter().enumerate() {
+                let down = offset * i as f32 / (cards.len() - 1).max(1) as f32;
+                let size = spot.size() * (1.0 - offset / spot.height());
+                let rect = Rect::from_min_size(
+                    pos2(spot.center().x - size.x / 2.0, spot.top() + down),
+                    size,
+                );
+                let response = self.card(ui, rect, card, false);
+                if self.plays(&response) && player == self.me {
+                    self.game.play(card.id);
+                }
+            }
+            return;
+        }
+        if let Some(top) = cards.last() {
+            response = self.card(ui, spot, top, zone == Zone::Library);
+        }
+        if zone != Zone::Library {
+            if response.clicked() && !cards.is_empty() {
+                self.browse = Some(Browse {
+                    zone,
+                    player,
+                    only: None,
+                    filter: String::new(),
+                });
+            }
+            self.pile_menu(&base, zone, player);
+        } else {
+            if response.clicked() && player == self.me {
+                self.game.draw(player);
+            }
+            self.library_menu(&response, player);
+        }
+    }
+
+    /// Your hand, half behind the bar. The card under the pointer comes up to be read.
+    fn hand(&mut self, ui: &mut Ui, rect: Rect) {
+        self.drop_zone(ui, rect, Zone::Hand, self.me);
+        let cards = self.game.zone(Zone::Hand, self.me);
+        let width = (rect.height() * 1.2 * CARD_RATIO).max(96.0);
+        let spot = |i| {
+            fan(
+                pos2(rect.center().x, rect.top() + 12.0),
+                cards.len(),
+                width,
+                rect.width() - 20.0,
+                i,
+            )
+        };
+        let raised_size = vec2(width, width / CARD_RATIO) * self.settings.raise();
+        let raise = |i: usize| {
+            let x = spot(i).0.center().x.clamp(
+                rect.left() + raised_size.x / 2.0,
+                rect.right() - raised_size.x / 2.0,
+            );
+            Rect::from_min_size(
+                pos2(x - raised_size.x / 2.0, rect.bottom() - raised_size.y),
+                raised_size,
+            )
+        };
+        let dragging = egui::DragAndDrop::has_payload_of_type::<usize>(ui.ctx());
+        let pointer = ui.ctx().pointer_latest_pos();
+        // With the button down the card stays up, or a quick drag would lose it.
+        let busy = ui.input(|i| i.pointer.any_down()) || Popup::is_any_open(ui.ctx());
+        if !dragging && !busy {
+            let raised = self
+                .raised
+                .and_then(|id| cards.iter().position(|c| c.id == id));
+            // Along the hand itself, moving sideways picks the next card. Above it, the card that
+            // is up stays up, so its keywords can be pointed at.
+            let next = pointer.and_then(|p| {
+                if ui.rect_contains_pointer(rect) {
+                    (0..cards.len())
+                        .rev()
+                        .find(|&i| spot(i).0.x_range().contains(p.x) && p.y > spot(i).0.top())
+                } else {
+                    raised.filter(|&i| ui.rect_contains_pointer(raise(i)))
+                }
+            });
+            self.raised = next.map(|i| cards[i].id);
+        }
+        let painter = ui.painter_at(Rect::from_min_max(
+            pos2(rect.left(), ui.max_rect().top()),
+            rect.max,
+        ));
+        for (i, card) in cards.iter().enumerate() {
+            if self.raised == Some(card.id) {
+                continue;
+            }
+            let (place, lean) = spot(i);
+            self.paint_card(&painter, place, lean, card, false, self.settings.seconds());
+        }
+        if let Some(i) = cards.iter().position(|c| Some(c.id) == self.raised) {
+            let response = self.card(
+                ui,
+                if dragging { spot(i).0 } else { raise(i) },
+                &cards[i],
+                false,
+            );
+            if self.plays(&response) {
+                self.game.play(cards[i].id);
+            }
+        }
+    }
+
+    /// Your life, whose turn it is, and the phases. Clicking a later phase goes there.
+    fn bar(&mut self, ui: &mut Ui, rect: Rect) {
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius {
+                nw: 10,
+                ne: 10,
+                sw: 0,
+                se: 0,
+            },
+            Color32::from_rgb(18, 24, 23),
+        );
+        let plate = Rect::from_min_size(
+            rect.min + vec2(3.0, 1.0),
+            vec2((rect.width() * 0.3).clamp(170.0, 240.0), 44.0),
+        );
+        self.plate(ui, plate, self.me);
+        let rest = Rect::from_min_max(
+            pos2(plate.right() + 14.0, rect.top()),
+            rect.max - vec2(8.0, 0.0),
+        );
+        ui.scope_builder(
+            UiBuilder::new()
+                .max_rect(rest)
+                .layout(Layout::left_to_right(Align::Center)),
+            |ui| {
+                let mine = self.game.active == self.me;
+                let whose = if mine {
+                    "Your Turn".into()
+                } else {
+                    format!("{}'s Turn", self.game.players[self.game.active].name)
+                };
+                ui.label(
+                    egui::RichText::new(whose)
+                        .strong()
+                        .size(17.0)
+                        .color(if mine { ACCENT } else { TEXT }),
+                );
+                let limit = match LIMITS[self.game.rules.limit] {
+                    "Off" => String::new(),
+                    limit => format!(" of {limit}"),
+                };
+                let when = format!(
+                    "Turn {}{limit}, {}",
+                    self.game.turn, STEPS[self.game.step].1
+                );
+                ui.label(egui::RichText::new(when).color(DIM));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    let free = self.game.zone(Zone::Stack, 0).is_empty();
+                    let now = PHASES
+                        .iter()
+                        .rposition(|(_, step)| *step <= self.game.step)
+                        .unwrap_or(0);
+                    for (i, (name, step)) in PHASES.into_iter().enumerate().rev() {
+                        let text = egui::RichText::new(name).size(13.0).color(if i == now {
+                            INK
+                        } else if i < now {
+                            DIM
+                        } else {
+                            TEXT
+                        });
+                        let button = egui::Button::new(text)
+                            .fill(if i == now {
+                                ACCENT
+                            } else {
+                                Color32::TRANSPARENT
+                            })
+                            .frame(i == now);
+                        if ui
+                            .add_enabled(i == now || i > now && free, button)
+                            .clicked()
+                            && i > now
+                        {
+                            self.game.advance_to(step);
+                        }
+                    }
+                });
+            },
+        );
+    }
+
+    /// Your commander, and the two buttons that move the game on.
+    fn corner(&mut self, ui: &mut Ui, rect: Rect) {
+        let (above, buttons) = rect.split_top_bottom_at_y(rect.bottom() - 92.0);
+        let height = above.height().min(210.0);
+        let pile = Rect::from_min_max(
+            pos2(
+                above.right() - height * CARD_RATIO - 4.0,
+                above.bottom() - height,
+            ),
+            above.max - vec2(4.0, 0.0),
+        );
+        self.pile(ui, pile, Zone::Command, self.me);
+
+        let tools = Rect::from_min_max(
+            pos2(rect.left() + 8.0, pile.top() - 92.0),
+            pos2(rect.right() - 6.0, pile.top() - 4.0),
+        );
+        ui.scope_builder(UiBuilder::new().max_rect(tools), |ui| self.toolbox(ui));
+
+        let buttons = buttons.shrink(8.0);
+        let (first, second) = buttons.split_top_bottom_at_y(buttons.top() + 44.0);
+        let step = self.game.step;
+        let top = self.game.zone(Zone::Stack, 0).pop();
+        let label = match (&top, STEPS.get(step + 1)) {
+            (Some(card), _) => format!("Resolve {}", card.face().name),
+            (None, Some((_, "Begin"))) => "Go To Combat".into(),
+            (None, Some((_, next))) => format!("Go To {next}"),
+            (None, None) => "Next Turn".into(),
+        };
+        let main = egui::Button::new(egui::RichText::new(label).size(16.0).strong().color(INK))
+            .fill(ACCENT)
+            .truncate();
+        if ui
+            .put(first, main)
+            .on_hover_text(self.settings.keys[0].name())
+            .clicked()
+        {
+            self.go_on();
+        }
+        let end = egui::Button::new(egui::RichText::new("End Turn").color(TEXT)).fill(MAT);
+        let response = ui
+            .add_enabled_ui(top.is_none(), |ui| {
+                ui.put(second.with_min_y(second.top() + 5.0), end)
+            })
+            .inner;
+        if response
+            .on_disabled_hover_text("Resolve the stack first")
+            .clicked()
+        {
+            self.game.advance_to(0);
+        }
+    }
+
+    /// Resolves the top of the stack, or goes to the next step.
+    pub fn go_on(&mut self) {
+        if self.game.zone(Zone::Stack, 0).is_empty() {
+            self.game.next_step();
+        } else {
+            self.game.resolve_top();
+        }
+    }
+
+    /// Whether this click plays the card.
+    fn plays(&self, response: &Response) -> bool {
+        if self.settings.single_click() {
+            response.clicked()
+        } else {
+            response.double_clicked()
+        }
+    }
+
+    fn toolbox(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing = vec2(6.0, 5.0);
+        let size = vec2(84.0, 25.0);
+        let [_, draw, untap, token] = self.settings.keys.map(|key| key.name());
+        ui.columns(2, |columns| {
+            let [left, right] = columns else { return };
+            left.spacing_mut().interact_size = size;
+            let button = |ui: &mut Ui, label: &str, key: &str| {
+                ui.add_sized(size, egui::Button::new(label))
+                    .on_hover_text(key)
+                    .clicked()
+            };
+            if button(left, "Token", token) {
+                self.tokens = Some(String::new());
+            }
+            if button(left, "Untap All", untap) {
+                self.game.untap_all(self.me);
+            }
+            if button(left, "Draw", draw) {
+                self.game.draw(self.me);
+            }
+            right.vertical_centered_justified(|ui| {
+                ui.spacing_mut().interact_size = size;
+                self.roll_menu(ui);
+            });
+            if button(right, "Mulligan", "Shuffle your hand away and draw seven") {
+                self.game.mulligan(self.me);
+            }
+            right.add_enabled_ui(self.game.rules.undo && !self.history.is_empty(), |ui| {
+                if button(ui, "Undo", "Ctrl+Z") {
+                    self.undo();
+                }
+            });
+        });
+    }
+
+    /// Spells waiting to resolve, over the right of the battlefield. The next one is in front.
+    fn stack(&mut self, ui: &mut Ui, area: Rect, middle: f32) {
+        let stack = self.game.zone(Zone::Stack, 0);
+        if stack.is_empty() {
+            return;
+        }
+        let height = area.height() * 0.3;
+        let step = (height * 0.13).min(area.height() * 0.25 / stack.len() as f32);
+        let whole = height + step * (stack.len() - 1) as f32;
+        let min = pos2(
+            area.right() - 210.0 - height * CARD_RATIO,
+            middle - whole / 2.0,
+        );
+        let size = vec2(height * CARD_RATIO, height);
+        let shade = Rect::from_min_size(min, vec2(size.x, whole))
+            .expand(8.0)
+            .with_min_y(min.y - 28.0);
+        ui.interact(shade, Id::unique("stack"), Sense::click()); // so the cards below aren't clicked
+        ui.painter().rect(
+            shade,
+            10.0,
+            Color32::from_black_alpha(215),
+            Stroke::new(1.5, ACCENT),
+            StrokeKind::Inside,
+        );
+        line(
+            ui.painter(),
+            shade.min + vec2(10.0, 7.0),
+            size.x,
+            &format!("Stack {}", stack.len()),
+            14.0,
+            TEXT,
+        );
+        for (i, card) in stack.iter().enumerate() {
+            if self
+                .card(
+                    ui,
+                    Rect::from_min_size(min + vec2(0.0, i as f32 * step), size),
+                    card,
+                    false,
+                )
+                .clicked()
+            {
+                self.aim_at(Target::Card(card.id));
+            }
+        }
+    }
+
+    fn game_log(&mut self, ui: &mut Ui) {
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new("Game Log").strong().size(15.0));
+        let mut pointed = None;
+        egui::ScrollArea::vertical()
+            .id_salt("log")
+            .auto_shrink(false)
+            .stick_to_bottom(true)
+            .show(ui, |ui| {
+                let mut last = None;
+                for event in &self.game.log {
+                    let phase = STEPS[event.step].0;
+                    if last != Some((event.turn, phase)) {
+                        last = Some((event.turn, phase));
+                        ui.add_space(4.0);
+                        ui.label(
+                            egui::RichText::new(format!("Turn {}, {phase}", event.turn))
+                                .color(DIM)
+                                .size(11.5),
+                        );
+                    }
+                    let (before, after) = event.text.split_once("{}").unwrap_or((&event.text, ""));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.label(format!("{} {before}", self.game.players[event.player].name));
+                        if let Some(card) = &event.card {
+                            let name = egui::RichText::new(&card.name).color(ACCENT);
+                            if ui.label(name).hovered() {
+                                pointed = Some(Arc::clone(card));
+                            }
+                        }
+                        ui.label(after);
+                    });
+                }
+            });
+        if let Some(card) = pointed {
+            self.point_at(ui, &card, 0);
+        }
+    }
+}
+
+fn counter(ui: &mut Ui, label: &str, value: &mut i32) {
+    ui.horizontal(|ui| {
+        ui.label(label);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            *value += i32::from(ui.button(" + ").clicked());
+            ui.add_sized(
+                [34.0, 20.0],
+                egui::Label::new(egui::RichText::new(value.to_string()).strong().size(17.0)),
+            );
+            *value -= i32::from(ui.button(" − ").clicked());
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_on_the_table_overlaps() {
+        for size in [
+            vec2(1020.0, 800.0),
+            vec2(1140.0, 900.0),
+            vec2(3040.0, 1390.0),
+        ] {
+            let area = Rect::from_min_size(Pos2::ZERO, size);
+            for opponents in 1..=3 {
+                let s = spots(area, opponents);
+                assert_eq!(s.opponents.len(), opponents);
+                let all: Vec<Rect> = s
+                    .opponents
+                    .into_iter()
+                    .chain([s.field, s.piles, s.corner, s.hand, s.bar])
+                    .collect();
+                for (i, a) in all.iter().enumerate() {
+                    assert!(
+                        area.expand(0.1).contains_rect(*a) && a.width() > 0.0 && a.height() > 0.0
+                    );
+                    assert!(
+                        all[i + 1..]
+                            .iter()
+                            .all(|b| !a.shrink(0.1).intersects(b.shrink(0.1)))
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_hand_of_any_size_stays_in_its_room() {
+        for count in [1, 2, 7, 30] {
+            let spots: Vec<_> = (0..count)
+                .map(|i| fan(pos2(500.0, 0.0), count, 120.0, 800.0, i))
+                .collect();
+            assert!(spots[0].0.left() >= 99.9 && spots[count - 1].0.right() <= 900.1);
+            assert!((spots[0].1 + spots[count - 1].1).abs() < 1e-5); // both ends lean equally
+        }
+    }
+}

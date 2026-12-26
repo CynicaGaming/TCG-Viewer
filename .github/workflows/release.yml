@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      # Friends' PCs may not have the Visual C++ runtime.
+      RUSTFLAGS: -C target-feature=+crt-static
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check that the tag matches the version
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: rustup update stable --no-self-update
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Publish
+        run: |
+          mkdir -p "out/TCG Viewer/decks"
+          cp target/release/tcg-viewer.exe out/
+          cp out/tcg-viewer.exe tools/fetch_cards.py "out/TCG Viewer/"
+          cp data/fonts/OFL.txt "out/TCG Viewer/Alegreya Font License.txt"
+          cp data/decks/*.txt "out/TCG Viewer/decks/"
+          zip="TCG-Viewer-${GITHUB_REF_NAME#v}-Windows.zip"
+          (cd out && 7z a "$zip" "TCG Viewer" > /dev/null)
+          gh release create "$GITHUB_REF_NAME" out/tcg-viewer.exe "out/$zip" --generate-notes

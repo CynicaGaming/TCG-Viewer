@@ -1,0 +1,332 @@
+kind	rule	name	description
+ability	702.2	Deathtouch	Any damage this source deals to a creature is enough to destroy it.
+ability	702.3	Defender	This creature is not allowed to attack.
+ability	702.4	Double Strike	Deals combat damage twice: once in the first-strike damage step and again in the regular one.
+ability	702.5	Enchant	Says what an Aura may target and stay attached to, such as a creature, a land or a player.
+ability	702.6	Equip	Pay the cost to attach this Equipment to a creature you control. Sorcery timing only.
+ability	702.7	First Strike	Deals its combat damage in an extra, earlier damage step, before creatures without first or double strike.
+ability	702.8	Flash	Can be cast or played whenever you could cast an instant.
+ability	702.9	Flying	Only creatures with flying or reach can block it.
+ability	702.10	Haste	Ignores summoning sickness: it can attack and use {T} or {Q} abilities the turn you gain control of it.
+ability	702.11	Hexproof	Opponents cannot target it with spells or abilities. "Hexproof from X" only stops sources with that quality. Players can have it too.
+ability	702.12	Indestructible	Lethal damage and "destroy" effects do not destroy it. It can still be sacrificed, exiled or die from 0 toughness.
+ability	702.13	Intimidate	Only artifact creatures and creatures sharing a color with it can block it.
+ability	702.14	Landwalk	Unblockable while the defending player controls a land of the named kind (islandwalk, swampwalk and so on).
+ability	702.15	Lifelink	Whenever this source deals damage, its controller also gains that much life.
+ability	702.16	Protection	From the stated quality: it can't be damaged, enchanted, equipped, fortified, blocked or targeted by anything with that quality.
+ability	702.17	Reach	Can block creatures with flying.
+ability	702.18	Shroud	Nobody can target it with spells or abilities, not even its controller.
+ability	702.19	Trample	When blocked, it only has to assign lethal damage to its blockers; the rest can go to whatever it is attacking. One variant carries over from planeswalkers to their controller.
+ability	702.20	Vigilance	Attacking does not make it tap.
+ability	702.21	Ward	When an opponent targets it with a spell or ability, that spell or ability is countered unless they pay the ward cost.
+ability	702.22	Banding	Attackers with banding (plus up to one without) can form a band that is blocked as a group. The controller of a banding creature decides how damage to its group is divided.
+ability	702.23	Rampage	Gets +N/+N until end of turn for every blocker after the first when it becomes blocked.
+ability	702.24	Cumulative Upkeep	Each upkeep, add an age counter, then pay the cost once per age counter or sacrifice it.
+ability	702.25	Flanking	A creature without flanking that blocks it gets -1/-1 until end of turn.
+ability	702.26	Phasing	Alternates between phased in and phased out during your untap step. While phased out it is treated as if it doesn't exist.
+ability	702.27	Buyback	Optional extra cost. If paid, the spell goes back to your hand as it resolves instead of to the graveyard.
+ability	702.28	Shadow	Can only block, and be blocked by, other creatures with shadow.
+ability	702.29	Cycling	Pay the cost and discard this card from hand to draw a card. Typecycling searches your library for a card of that type instead.
+ability	702.30	Echo	On your first upkeep after you gain control of it, pay the echo cost or sacrifice it.
+ability	702.31	Horsemanship	Only creatures that also have horsemanship can block it.
+ability	702.32	Fading	Enters with N fade counters and loses one each upkeep. When you can't remove one, sacrifice it.
+ability	702.33	Kicker	Optional extra cost while casting for a bonus described on the card. Multikicker can be paid any number of times.
+ability	702.34	Flashback	Cast this instant or sorcery from your graveyard for its flashback cost, then exile it.
+ability	702.35	Madness	If you discard it, it goes to exile, and you may cast it for its madness cost before it reaches the graveyard.
+ability	702.36	Fear	Only artifact creatures and black creatures can block it.
+ability	702.37	Morph	Cast it face down as a plain 2/2 for {3}. Turn it up any time you have priority by paying the morph cost. Megamorph also adds a +1/+1 counter.
+ability	702.38	Amplify	As it enters, reveal cards from your hand that share a creature type with it. It gets N +1/+1 counters for each one.
+ability	702.39	Provoke	When it attacks, you may untap a creature the defending player controls and make it block this one if able.
+ability	702.40	Storm	When cast, copy it once for each other spell cast earlier this turn. The copies can get new targets.
+ability	702.41	Affinity	Costs {1} less for each permanent of the named kind you control.
+ability	702.42	Entwine	Pay an extra cost to choose every mode of a modal spell instead of the usual number.
+ability	702.43	Modular	Enters with N +1/+1 counters. When it dies, its +1/+1 counters may move to an artifact creature.
+ability	702.44	Sunburst	Enters with a counter for each color of mana spent on it: +1/+1 counters if a creature, charge counters otherwise.
+ability	702.45	Bushido	Gets +N/+N until end of turn when it blocks or becomes blocked.
+ability	702.46	Soulshift	When it dies, you may return a Spirit card of mana value N or less from your graveyard to your hand.
+ability	702.47	Splice	While casting a spell of the named kind, reveal this card and pay its splice cost to add its text to that spell. This card stays in your hand.
+ability	702.48	Offering	You may cast it at instant speed by sacrificing a permanent of the named kind, which cuts the cost by that permanent's mana cost.
+ability	702.49	Ninjutsu	Pay the cost and return an unblocked attacker you control to hand to put this card from your hand onto the battlefield tapped and attacking. Commander ninjutsu also works from the command zone.
+ability	702.50	Epic	You can cast no more spells this game, but you get a copy of this one at each of your upkeeps.
+ability	702.51	Convoke	Your untapped creatures can help pay: each one tapped covers {1} or one mana of its own color.
+ability	702.52	Dredge	While it is in your graveyard, you may replace a draw by milling N cards and taking this card back to hand.
+ability	702.53	Transmute	Pay and discard this card to fetch a card with the same mana value from your library. Sorcery timing only.
+ability	702.54	Bloodthirst	Enters with N +1/+1 counters if an opponent has been dealt damage this turn.
+ability	702.55	Haunt	When it dies (or resolves, for a spell), exile it haunting a creature. Such cards usually do something more when that creature dies.
+ability	702.56	Replicate	Pay the replicate cost any number of times while casting to get that many copies.
+ability	702.57	Forecast	An ability used from your hand by revealing the card, only during your upkeep and once per turn.
+ability	702.58	Graft	Enters with N +1/+1 counters. Whenever another creature enters, you may move one of them onto it.
+ability	702.59	Recover	When a creature goes to your graveyard from the battlefield, pay to return this card from your graveyard to hand, or it is exiled.
+ability	702.60	Ripple	When you cast it, reveal the top N cards of your library and cast any with the same name for free. The rest go on the bottom.
+ability	702.61	Split Second	While it is on the stack, nobody can cast spells or activate abilities other than mana abilities.
+ability	702.62	Suspend	Instead of casting it, pay the suspend cost and exile it with N time counters. One comes off each upkeep, and when the last is gone you may play it for free. Creatures cast this way have haste.
+ability	702.63	Vanishing	Enters with N time counters, loses one each upkeep, and is sacrificed when the last one is removed.
+ability	702.64	Absorb	Each time a source would damage this creature, N of that damage is prevented.
+ability	702.65	Aura Swap	Pay the cost to trade this Aura for an Aura card in your hand.
+ability	702.66	Delve	Cards exiled from your graveyard each pay for {1} of the cost.
+ability	702.67	Fortify	Equip for lands: pay to attach this Fortification to a land you control. Sorcery timing only.
+ability	702.68	Frenzy	Gets +N/+0 until end of turn when it attacks and is not blocked.
+ability	702.69	Gravestorm	When cast, copy it for each permanent that went to a graveyard from the battlefield this turn.
+ability	702.70	Poisonous	When it deals combat damage to a player, that player gets N poison counters.
+ability	702.71	Transfigure	Pay and sacrifice it to put a creature with the same mana value from your library onto the battlefield. Sorcery timing only.
+ability	702.72	Champion	When it enters, exile another permanent of the named kind you control or sacrifice this. The exiled card returns when this leaves.
+ability	702.73	Changeling	Counts as every creature type, in every zone.
+ability	702.74	Evoke	Alternative, usually cheaper cost. If you use it, the creature is sacrificed when it enters.
+ability	702.75	Hideaway	When it enters, look at the top N cards, exile one face down for later and put the rest on the bottom of your library in random order.
+ability	702.76	Prowl	Alternative cost available if a creature of yours that shares a type with this spell dealt combat damage to a player this turn.
+ability	702.77	Reinforce	Pay and discard this card to put N +1/+1 counters on a creature.
+ability	702.78	Conspire	Tap two untapped creatures that share a color with the spell while casting it to copy it.
+ability	702.79	Persist	When it dies without a -1/-1 counter on it, it returns with one.
+ability	702.80	Wither	Its damage to creatures is given as -1/-1 counters instead of marked damage.
+ability	702.81	Retrace	You may cast it from your graveyard by discarding a land card on top of its normal costs.
+ability	702.82	Devour	As it enters, sacrifice any number of creatures. It gets N +1/+1 counters for each.
+ability	702.83	Exalted	When exactly one creature you control attacks, that creature gets +1/+1 until end of turn.
+ability	702.84	Unearth	Pay to bring it back from your graveyard with haste for one turn. It is exiled at the end step or if it would leave earlier. Sorcery timing only.
+ability	702.85	Cascade	When you cast it, exile cards from your library until you hit a nonland card with lower mana value, which you may cast for free. The others go on the bottom in random order.
+ability	702.86	Annihilator	When it attacks, the defending player sacrifices N permanents.
+ability	702.87	Level Up	Pay to add a level counter. The card gains stats and abilities at the levels printed on it. Sorcery timing only.
+ability	702.88	Rebound	If cast from your hand, it is exiled as it resolves, and you may cast it free at your next upkeep.
+ability	702.89	Umbra Armor	If the enchanted permanent would be destroyed, this Aura is destroyed in its place and damage on the permanent is removed. Formerly totem armor.
+ability	702.90	Infect	Damages creatures with -1/-1 counters and players with poison counters instead of life loss.
+ability	702.91	Battle Cry	When it attacks, every other attacking creature gets +1/+0 until end of turn.
+ability	702.92	Living Weapon	When this Equipment enters, it makes a 0/0 black Phyrexian Germ token and attaches to it.
+ability	702.93	Undying	When it dies without a +1/+1 counter on it, it returns with one.
+ability	702.94	Miracle	If it is the first card you draw in a turn, you may reveal it and cast it right then for its miracle cost.
+ability	702.95	Soulbond	As it or another creature enters, you may pair the two. Both get the listed benefit while they stay paired under your control.
+ability	702.96	Overload	Alternative cost that turns every "target" in the text into "each", so it needs no targets.
+ability	702.97	Scavenge	Pay and exile it from your graveyard to put +1/+1 counters equal to its power on a creature. Sorcery timing only.
+ability	702.98	Unleash	You may have it enter with a +1/+1 counter. It can't block while it has one.
+ability	702.99	Cipher	After it resolves, you may exile it encoded on a creature you control. When that creature deals combat damage to a player, you may cast a free copy.
+ability	702.100	Evolve	When a creature with greater power or toughness enters under your control, this one gets a +1/+1 counter.
+ability	702.101	Extort	Whenever you cast a spell, you may pay one white or black mana. Each opponent then loses 1 life and you gain the total lost.
+ability	702.102	Fuse	From your hand, you may cast both halves of this split card together as one spell.
+ability	702.103	Bestow	You may cast it for its bestow cost as an Aura on a creature. If it stops being attached, it becomes a creature again.
+ability	702.104	Tribute	As it enters, an opponent you choose may give it N +1/+1 counters. If they refuse, you get another effect.
+ability	702.105	Dethrone	Gets a +1/+1 counter when it attacks the player with the most life, ties included.
+ability	702.106	Hidden Agenda	This conspiracy starts face down with a card name you secretly chose. Turn it up later to use it. Double agenda uses two names.
+ability	702.107	Outlast	Pay the cost and tap it to put a +1/+1 counter on it. Sorcery timing only.
+ability	702.108	Prowess	Gets +1/+1 until end of turn whenever you cast a noncreature spell.
+ability	702.109	Dash	Alternative cost that gives the creature haste but returns it to your hand at the next end step.
+ability	702.110	Exploit	When it enters, you may sacrifice a creature, which usually sets off another effect.
+ability	702.111	Menace	A single creature can't block it alone; it takes two or more.
+ability	702.112	Renown	The first time it deals combat damage to a player, it gets N +1/+1 counters and becomes renowned.
+ability	702.113	Awaken	Alternative cost that also puts N +1/+1 counters on one of your lands and makes it a 0/0 Elemental creature with haste.
+ability	702.114	Devoid	Colorless, whatever colors appear in its mana cost.
+ability	702.115	Ingest	When it deals combat damage to a player, that player exiles the top card of their library.
+ability	702.116	Myriad	When it attacks, you may make a tapped, attacking copy for each other opponent. The copies are exiled at end of combat.
+ability	702.117	Surge	Alternative cost available if you or a teammate already cast another spell this turn.
+ability	702.118	Skulk	Creatures with greater power can't block it.
+ability	702.119	Emerge	Cast it for its emerge cost while sacrificing a creature, which lowers the cost by that creature's mana value.
+ability	702.120	Escalate	Pay the escalate cost once for each mode you choose past the first.
+ability	702.121	Melee	When it attacks, it gets +1/+1 until end of turn for each opponent you attacked with a creature this combat.
+ability	702.122	Crew	Tap your other creatures with total power N or more to turn this Vehicle into an artifact creature until end of turn.
+ability	702.123	Fabricate	When it enters, choose N +1/+1 counters on it or N 1/1 Servo artifact creature tokens.
+ability	702.124	Partner	Lets a Commander deck have two commanders that meet the stated condition. Covers partner with, choose a Background and Doctor's companion.
+ability	702.125	Undaunted	Costs {1} less for each opponent you have.
+ability	702.126	Improvise	Your untapped artifacts can help pay: each one tapped covers {1}.
+ability	702.127	Aftermath	This half of a split card can be cast only from your graveyard and is exiled afterwards.
+ability	702.128	Embalm	Pay and exile it from your graveyard to make a white Zombie token copy with no mana cost. Sorcery timing only.
+ability	702.129	Eternalize	Pay and exile it from your graveyard to make a 4/4 black Zombie token copy with no mana cost. Sorcery timing only.
+ability	702.130	Afflict	When it becomes blocked, the defending player loses N life.
+ability	702.131	Ascend	Once you control ten or more permanents, you have the city's blessing for the rest of the game.
+ability	702.132	Assist	Another player may help pay the generic part of this spell's cost.
+ability	702.133	Jump-Start	Cast it from your graveyard by also discarding a card, then exile it.
+ability	702.134	Mentor	When it attacks, put a +1/+1 counter on another attacker with less power.
+ability	702.135	Afterlife	When it dies, you get N 1/1 white and black Spirit tokens with flying.
+ability	702.136	Riot	It enters with your choice of a +1/+1 counter or haste.
+ability	702.137	Spectacle	Alternative cost available if an opponent lost life this turn.
+ability	702.138	Escape	Cast it from your graveyard for its escape cost, which usually includes exiling other cards from there.
+ability	702.139	Companion	If your starting deck meets its condition, it waits outside the game. Once per game you may pay {3} at sorcery timing to put it in your hand.
+ability	702.140	Mutate	Cast it for its mutate cost onto a non-Human creature you own. They merge: the top card sets the characteristics and the result has the abilities of both.
+ability	702.141	Encore	Pay and exile it from your graveyard to make a hasty token copy attacking each opponent. Sacrifice them at the next end step. Sorcery timing only.
+ability	702.142	Boast	An ability usable only if this creature attacked this turn, and once per turn.
+ability	702.143	Foretell	During your turn, pay {2} to exile it face down from hand. On a later turn you may cast it for its foretell cost.
+ability	702.144	Demonstrate	When you cast it, you may copy it. If you do, an opponent of your choice gets a copy too.
+ability	702.145	Daybound and Nightbound	Front and back of a double-faced card that follows the day/night cycle: day face up by day, night face up by night. It becomes night after a turn whose active player cast no spells, and day after one who cast two or more.
+ability	702.146	Disturb	Cast it from your graveyard with its back face up for its disturb cost.
+ability	702.147	Decayed	It can't block, and it is sacrificed at end of combat after it attacks.
+ability	702.148	Cleave	Alternative cost that removes the text in square brackets from the spell.
+ability	702.149	Training	Gets a +1/+1 counter when it attacks alongside a creature with greater power.
+ability	702.150	Compleated	This planeswalker enters with two fewer loyalty for each Phyrexian mana symbol you paid with life.
+ability	702.151	Reconfigure	Pay to attach this Equipment creature to another creature, or to detach it. It isn't a creature while attached. Sorcery timing only.
+ability	702.152	Blitz	Alternative cost: it gains haste and draws you a card when it dies, but is sacrificed at the next end step.
+ability	702.153	Casualty	Sacrifice a creature with power N or more while casting to copy the spell.
+ability	702.154	Enlist	As it attacks, you may tap a creature of yours that isn't attacking or summoning sick to add that creature's power to this one's until end of turn.
+ability	702.155	Read Ahead	This Saga can start on any chapter you pick; earlier chapters are skipped.
+ability	702.156	Ravenous	Enters with X +1/+1 counters, and draws you a card if X is 5 or more.
+ability	702.157	Squad	Pay the squad cost any number of times while casting to get that many token copies when it enters.
+ability	702.158	Space Sculptor	Sorts creatures into alpha, beta and gamma sectors that the card's other abilities refer to. Used by one card.
+ability	702.159	Visit	The effect of an Attraction, used when your roll to visit matches one of its lit numbers.
+ability	702.160	Prototype	May be cast as the smaller, cheaper version printed on the card, with that cost, color and size.
+ability	702.161	Living Metal	This Vehicle is also an artifact creature during your turn.
+ability	702.162	More Than Meets the Eye	Alternative cost to cast this double-faced card with its other face up.
+ability	702.163	For Mirrodin!	When this Equipment enters, it makes a 2/2 red Rebel token and attaches to it.
+ability	702.164	Toxic	Combat damage it deals to a player also gives them N poison counters.
+ability	702.165	Backup	When it enters, put N +1/+1 counters on a creature. If you pick a different creature, it borrows the abilities listed below backup until end of turn.
+ability	702.166	Bargain	Optional extra cost: sacrifice an artifact, enchantment or token for a bonus.
+ability	702.167	Craft	Pay and exile this along with the listed materials from your battlefield or graveyard to return it with its other face up. Sorcery timing only.
+ability	702.168	Disguise	Like morph, but the face-down 2/2 also has ward {2}.
+ability	702.169	Solved	An ability of a Case that works only once that Case is solved.
+ability	702.170	Plot	At sorcery timing, pay the plot cost to exile it from your hand. Cast it for free at sorcery timing on a later turn.
+ability	702.171	Saddle	Tap your other creatures with total power N or more to make this Mount saddled until end of turn. Sorcery timing only.
+ability	702.172	Spree	Choose one or more modes and pay the extra cost printed beside each.
+ability	702.173	Freerunning	Alternative cost available if an Assassin or commander you controlled dealt combat damage to a player this turn.
+ability	702.174	Gift	While casting, you may promise an opponent the named gift, such as a card or a Food. If you do, the spell gets better.
+ability	702.175	Offspring	Optional extra cost. If paid, you also get a 1/1 token copy when it enters.
+ability	702.176	Impending	Alternative cost: it enters with N time counters and is not a creature until they are gone. One comes off at each of your end steps.
+ability	702.177	Exhaust	An ability each object can activate only once.
+ability	702.178	Max Speed	An ability this object has only while your speed is 4.
+ability	702.179	Start Your Engines!	Sets your speed to 1 if you have none. Speed then goes up by 1, at most once on each of your turns, when an opponent loses life, to a maximum of 4.
+ability	702.180	Harmonize	Cast it from your graveyard for its harmonize cost, tapping up to one creature to cut the cost by that creature's power. Then exile it.
+ability	702.181	Mobilize	When it attacks, make N tapped and attacking 1/1 red Warrior tokens. Sacrifice them at the next end step.
+ability	702.182	Job Select	When this Equipment enters, it makes a 1/1 colorless Hero token and attaches to it.
+ability	702.183	Tiered	Choose one mode and pay the extra cost printed beside it.
+ability	702.184	Station	Tap another creature you control to put charge counters equal to its power on this. Listed abilities switch on at the marked totals. Sorcery timing only.
+ability	702.185	Warp	Alternative cost from hand. The permanent is exiled at the next end step, and you may cast it again from exile on a later turn.
+ability	702.186	Infinity	Written as the infinity symbol. The ability after it works only while this permanent is harnessed.
+ability	702.187	Mayhem	If you discarded it this turn, you may cast it from your graveyard for its mayhem cost.
+ability	702.188	Web-slinging	Alternative cost that includes returning a tapped creature you control to its owner's hand.
+ability	702.189	Firebending	When it attacks, you get N red mana that lasts until end of combat.
+ability	702.190	Sneak	During your declare blockers step, cast it for its sneak cost by returning an unblocked attacker to hand. A permanent enters tapped and attacking.
+ability	702.191	Increment	Gets a +1/+1 counter when you cast a spell using more mana than this creature's power or its toughness.
+ability	702.192	Paradigm	The spell is exiled. The first time one with its name resolves for you, you may cast a free copy at each of your first main phases for the rest of the game.
+ability	702.193	Power-up	An ability usable once. It is cheaper by this permanent's mana cost on the turn the permanent enters.
+ability	702.194	Teamwork	Optional extra cost: tap creatures you control with total power N or more for a bonus.
+ability	702.195	Storied	Once you control three or more permanents that are artifacts, Sagas or legendary, you have an enduring story for the rest of the game.
+ability	702.196	Beam Me Up	Cast this instant or sorcery from your graveyard by paying the cost and returning a creature you control to hand. Then exile it.
+action	701.2	Activate	Put an activated ability on the stack and pay its cost (the part before the colon).
+action	701.3	Attach	Move an Aura, Equipment or Fortification onto an object or player.
+action	701.4	Behold	Reveal a card of the named kind from your hand or point to one you control on the battlefield.
+action	701.5	Cast	Put a card on the stack as a spell, choose modes and targets, and pay its costs.
+action	701.6	Counter	Cancel a spell or ability on the stack. A countered spell goes to its owner's graveyard and costs are not refunded.
+action	701.7	Create	Put the described tokens onto the battlefield.
+action	701.8	Destroy	Move a permanent from the battlefield to its owner's graveyard. Indestructible and regeneration can stop it.
+action	701.9	Discard	Move a card from your hand to your graveyard. You choose which unless told otherwise.
+action	701.10	Double	Double a value, such as a creature's power, a life total, counters or mana.
+action	701.11	Triple	Triple a creature's power or toughness, by adding twice the current value.
+action	701.12	Exchange	Swap two things, such as control of permanents or life totals. If the whole swap can't happen, none of it does.
+action	701.13	Exile	Move an object to the exile zone.
+action	701.14	Fight	Two creatures each deal damage equal to their power to the other. This is not combat damage.
+action	701.15	Goad	Until your next turn, the creature must attack each combat if able, and must attack someone other than you if able.
+action	701.16	Investigate	Create a Clue token, which can be sacrificed for {2} to draw a card.
+action	701.17	Mill	Put that many cards from the top of a library into its owner's graveyard.
+action	701.18	Play	Put a land onto the battlefield as your land play, or cast a card as a spell.
+action	701.19	Regenerate	Sets up a shield for the turn: the next time the permanent would be destroyed, it is tapped, healed and removed from combat instead.
+action	701.20	Reveal	Show a card to all players. It stays in its current zone.
+action	701.21	Sacrifice	Move a permanent you control to its owner's graveyard. It isn't destruction, so indestructible doesn't help.
+action	701.22	Scry	Look at your top N cards. Put any of them on the bottom and the rest back on top, in the order you like.
+action	701.23	Search	Look through a zone for a card that fits a description. In a hidden zone you may fail to find one with a stated quality.
+action	701.24	Shuffle	Randomize a library or face-down pile.
+action	701.25	Surveil	Look at your top N cards. Put any of them in your graveyard and the rest back on top, in the order you like.
+action	701.26	Tap and Untap	Turn a permanent sideways to show it has been used, or upright to make it ready again.
+action	701.27	Transform	Turn a double-faced permanent over to its other face. It stays the same object.
+action	701.28	Convert	Turn a double-faced permanent over; works like transform under another name.
+action	701.29	Fateseal	Scry, but on an opponent's library.
+action	701.30	Clash	Each player involved reveals their top card and may put it on the bottom. The higher mana value wins.
+action	701.31	Planeswalk	In Planechase, leave the current plane and turn up the next card of the planar deck.
+action	701.32	Set in Motion	In Archenemy, turn the top scheme card face up.
+action	701.33	Abandon	In Archenemy, turn an ongoing scheme face down and put it on the bottom of the scheme deck.
+action	701.34	Proliferate	Choose any permanents and players with counters; each gets one more of every kind it already has.
+action	701.35	Detain	Until your next turn, the permanent can't attack, block or use activated abilities.
+action	701.36	Populate	Make a copy of a creature token you control.
+action	701.37	Monstrosity	If it isn't monstrous yet, it gets N +1/+1 counters and becomes monstrous. Happens only once.
+action	701.38	Vote	Players take turns choosing between the listed options, and the result shapes the effect.
+action	701.39	Bolster	Put N +1/+1 counters on your creature with the lowest toughness.
+action	701.40	Manifest	Put a card onto the battlefield face down as a 2/2. If it is a creature card, you can turn it up for its mana cost.
+action	701.41	Support	Put a +1/+1 counter on each of up to N creatures (other than the source, if it is a permanent).
+action	701.42	Meld	Combine the two cards of a meld pair into one oversized permanent.
+action	701.43	Exert	Choose for a permanent not to untap in your next untap step, usually for a bonus when attacking.
+action	701.44	Explore	Reveal your top card. A land goes to your hand; otherwise the creature gets a +1/+1 counter and you may put the card in your graveyard.
+action	701.45	Assemble	Put a Contraption onto the battlefield. Used by joke sets and mentioned on one regular card.
+action	701.46	Adapt	If it has no +1/+1 counters, put N on it.
+action	701.47	Amass	Put N +1/+1 counters on your Army, making a 0/0 black Army token of the named type first if you have none.
+action	701.48	Learn	Discard a card to draw a card, or take a Lesson card you own from outside the game.
+action	701.49	Dungeon	A map beside the game. Venturing moves you to the next room of your dungeon, or starts a new dungeon in its first room.
+action	701.50	Connive	Draw a card, then discard a card. If you discard a nonland card, the creature gets a +1/+1 counter.
+action	701.51	Attraction	An artifact from your Attraction deck. Opening one puts the deck's top card onto the battlefield. To visit, roll a six-sided die: each of your Attractions with that number lit uses its visit ability.
+action	701.53	Incubate	Create an Incubator token with N +1/+1 counters. For {2} it turns into a 0/0 Phyrexian artifact creature.
+action	701.54	Ring	Each time the Ring tempts you, choose a creature as your Ring-bearer and gain the Ring's next bonus, up to four.
+action	701.55	Villainous Choice	The player facing it picks one of two bad options and carries it out.
+action	701.56	Time Travel	For each suspended card you own and each permanent you control with a time counter, you may add or remove one.
+action	701.57	Discover	Exile from your library until you hit a nonland card of mana value N or less. Cast it free or put it in your hand; the rest go on the bottom.
+action	701.58	Cloak	Manifest a card, but the face-down 2/2 also has ward {2}.
+action	701.59	Collect Evidence	Exile cards from your graveyard with total mana value N or more.
+action	701.60	Suspect	The creature gains menace and can't block for as long as it is suspected.
+action	701.61	Forage	Exile three cards from your graveyard or sacrifice a Food.
+action	701.62	Manifest Dread	Look at your top two cards, manifest one and put the other in your graveyard.
+action	701.63	Endure	Choose N +1/+1 counters on this permanent or one N/N white Spirit token.
+action	701.64	Harness	Mark this permanent as harnessed, which turns on its infinity ability.
+action	701.65	Airbend	Exile the object. Its owner may cast it from exile for {2}.
+action	701.66	Earthbend	One of your lands becomes a 0/0 creature with haste and gets N +1/+1 counters. If it dies or is exiled, it returns tapped.
+action	701.67	Waterbend	Pay a cost, tapping your artifacts and creatures to cover {1} each if you like.
+action	701.68	Blight	Put N -1/-1 counters on a creature you control.
+action	701.69	Heal	Remove the damage marked on a permanent.
+action	701.70	Recruit	Draw a card, then discard one. If you discarded a nonland card, create a 1/1 white Human Soldier.
+action	701.71	Empower	Put N loyalty counters on your Jace token, creating the token first if you have none.
+action	701.72	Assimilate	Take control of a permanent, or put a card onto the battlefield under your control, as a Borg artifact creature with a +1/+1 counter.
+ability word	207.2c	Adamant	Bonus if you spent at least three mana of one color on the spell.
+ability word	207.2c	Addendum	Bonus if you cast the spell during your main phase.
+ability word	207.2c	Alliance	Triggers when another creature enters under your control.
+ability word	207.2c	Battalion	Triggers when this creature and at least two others attack.
+ability word	207.2c	Battlefront	Scales with how many opponents you attacked this turn.
+ability word	207.2c	Bloodrush	Discard this creature card to pump an attacking creature.
+ability word	207.2c	Celebration	Checks whether two or more nonland permanents entered under your control this turn.
+ability word	207.2c	Channel	Discard this card from your hand for its effect.
+ability word	207.2c	Chroma	Counts mana symbols of a certain color in mana costs.
+ability word	207.2c	Cohort	Tap this creature and an untapped Ally you control for an effect.
+ability word	207.2c	Constellation	Triggers when an enchantment enters under your control.
+ability word	207.2c	Converge	Scales with the number of colors of mana spent on the spell.
+ability word	207.2c	Council's Dilemma	Players vote, and every vote adds to the effect.
+ability word	207.2c	Coven	Checks whether you control three or more creatures with different powers.
+ability word	207.2c	Delirium	Active while there are four or more card types among cards in your graveyard.
+ability word	207.2c	Descend 4	Active while your graveyard has four or more permanent cards.
+ability word	207.2c	Descend 8	Active while your graveyard has eight or more permanent cards.
+ability word	207.2c	Disappear	Checks whether a permanent left the battlefield under your control this turn.
+ability word	207.2c	Domain	Counts the basic land types among lands you control.
+ability word	207.2c	Eerie	Triggers when an enchantment enters under your control or you fully unlock a Room.
+ability word	207.2c	Eminence	A commander's ability that works from the command zone as well as the battlefield.
+ability word	207.2c	Enrage	Triggers when this creature is dealt damage.
+ability word	207.2c	Fateful Hour	Active while you have 5 or less life.
+ability word	207.2c	Fathomless Descent	Counts the permanent cards in your graveyard.
+ability word	207.2c	Federation	Counts the creature types among your non-Borg creatures.
+ability word	207.2c	Ferocious	Active while you control a creature with power 4 or greater.
+ability word	207.2c	Flurry	Triggers when you cast your second spell each turn.
+ability word	207.2c	Formidable	Active while your creatures have total power 8 or greater.
+ability word	207.2c	Grandeur	Discard another card with the same name as this one for an effect.
+ability word	207.2c	Hellbent	Active while you have no cards in hand.
+ability word	207.2c	Heroic	Triggers when you cast a spell that targets this creature.
+ability word	207.2c	Imprint	Exiles a card that this permanent's other abilities then use.
+ability word	207.2c	Infusion	Checks whether you gained life this turn.
+ability word	207.2c	Inspired	Triggers when this creature becomes untapped.
+ability word	207.2c	Join Forces	Every player may chip in mana, and the effect scales with the total.
+ability word	207.2c	Kinship	At your upkeep, reveal your top card for a bonus if it shares a creature type with this one.
+ability word	207.2c	Landfall	Triggers when a land enters under your control.
+ability word	207.2c	Lieutenant	Active while you control your commander.
+ability word	207.2c	Magecraft	Triggers when you cast or copy an instant or sorcery.
+ability word	207.2c	Metalcraft	Active while you control three or more artifacts.
+ability word	207.2c	Morbid	Checks whether a creature died this turn.
+ability word	207.2c	Opus	Triggers when you cast an instant or sorcery, with more if you spent five or more mana on it.
+ability word	207.2c	Pack Tactics	Triggers on attacking if your attackers have total power 6 or more.
+ability word	207.2c	Paradox	Triggers when you cast a spell from anywhere other than your hand.
+ability word	207.2c	Parley	Each player reveals their top card, and the effect depends on what is shown.
+ability word	207.2c	Radiance	Affects the target and every other creature that shares a color with it.
+ability word	207.2c	Raid	Checks whether you attacked this turn.
+ability word	207.2c	Rally	Triggers when this creature or another Ally enters under your control.
+ability word	207.2c	Renew	Pay and exile this card from your graveyard to put counters on a creature. Sorcery timing only.
+ability word	207.2c	Repartee	Triggers when you cast an instant or sorcery that targets a creature.
+ability word	207.2c	Revolt	Checks whether a permanent you controlled left the battlefield this turn.
+ability word	207.2c	Rulebreaker	A commander's ability that lets certain cards in the deck ignore color identity.
+ability word	207.2c	Secret Council	Players vote in secret, then reveal their votes together.
+ability word	207.2c	Seek Out	Triggers when you draw your second card each turn.
+ability word	207.2c	Spell Mastery	Bonus if your graveyard has two or more instant or sorcery cards.
+ability word	207.2c	Strange New Worlds	Counts the differently named lands you control.
+ability word	207.2c	Strive	Costs more for each target after the first.
+ability word	207.2c	Survival	Triggers at your second main phase if this creature is tapped.
+ability word	207.2c	Sweep	Return any number of lands of one basic type to hand; the effect scales with how many.
+ability word	207.2c	Tempting Offer	You get an effect, opponents may take it too, and you get it again for each who does.
+ability word	207.2c	Threshold	Active while your graveyard has seven or more cards.
+ability word	207.2c	Undergrowth	Counts the creature cards in your graveyard.
+ability word	207.2c	Valiant	Triggers the first time each turn this creature is targeted by a spell or ability you control.
+ability word	207.2c	Vivid	Counts the colors among permanents you control.
+ability word	207.2c	Void	Checks whether a nonland permanent left the battlefield or a spell was warped this turn.
+ability word	207.2c	Will of the Council	Players vote, and the option with the most votes happens.

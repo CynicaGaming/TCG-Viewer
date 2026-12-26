@@ -1,0 +1,19 @@
+[package]
+name = "tcg-viewer"
+version = "0.14.0"
+edition = "2024"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
+egui = { version = "0.38", default-features = false, features = ["monochrome_emoji_fonts"] }
+fastrand = "2.5"
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+resvg = { version = "0.51.0", default-features = false }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+
+# Decoding images is far too slow without this, even while developing.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+strip = true
