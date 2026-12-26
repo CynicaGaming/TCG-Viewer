@@ -155,6 +155,17 @@ impl Deck {
         text
     }
 
+    /// Counts and names under plain headings, which other deck builders read.
+    pub fn to_plain_text(&self) -> String {
+        let line = |line: &str| match line {
+            "[Commander]" => "Commander\n".into(),
+            "[Main]" => "Deck\n".into(),
+            "[Sideboard]" => "Sideboard\n".into(),
+            _ => format!("{}\n", line.split('|').next().unwrap_or(line)),
+        };
+        self.to_text().lines().map(line).collect()
+    }
+
     pub fn add(&mut self, card: &Arc<CardInfo>, section: Section, count: u32) {
         let same = |e: &&mut Entry| e.section == section && Arc::ptr_eq(&e.card, card);
         match self.entries.iter_mut().find(same) {
@@ -364,6 +375,21 @@ mod tests {
         assert!(deck("Commander\n1 Bear King\nDeck\n99 Forest").is_empty());
         let bad = deck("Commander\n1 Bear Cub\nDeck\n97 Forest\n1 Fire // Ice\n1 Bear Cub");
         assert_eq!(bad.len(), 3, "{bad:?}");
+    }
+
+    #[test]
+    fn plain_text_reads_back_the_same() {
+        let library = library();
+        let text = "[Commander]\n1 Bear King|ABC|[12]\n\n[Main]\n1 Fire // Ice|ABC|[3]\n30 Forest\n\n[Sideboard]\n2 Bear Cub";
+        let deck = Deck::parse("Test", text, &library);
+        let plain = deck.to_plain_text();
+        assert_eq!(
+            plain,
+            "Commander\n1 Bear King\n\nDeck\n1 Fire // Ice\n30 Forest\n\nSideboard\n2 Bear Cub\n\n"
+        );
+        let again = Deck::parse("Test", &plain, &library);
+        assert_eq!(again.to_plain_text(), plain);
+        assert!(again.unknown.is_empty());
     }
 
     #[test]

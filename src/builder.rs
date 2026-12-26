@@ -81,6 +81,8 @@ pub struct State {
     rename: Option<String>,
     /// The pasted list, while the import window is open.
     import: Option<String>,
+    /// Until when the export button shows that the list was copied.
+    copied: f64,
     error: Option<String>,
 }
 
@@ -289,9 +291,22 @@ impl App {
                 self.builder.import = Some(String::new());
             }
             if let Some(deck) = self.decks.get(self.builder.current) {
-                if ui.button("🗐").on_hover_text("Copy List").clicked() {
-                    ui.ctx().copy_text(deck.to_text());
-                }
+                // A check mark for a moment, to show that it was copied.
+                let now = ui.input(|i| i.time);
+                let done = now < self.builder.copied;
+                let menu = ui.menu_button(if done { "✔" } else { "📤" }, |ui| {
+                    let text = if ui.button("Copy With Printings").clicked() {
+                        deck.to_text()
+                    } else if ui.button("Copy For Other Sites").clicked() {
+                        deck.to_plain_text()
+                    } else {
+                        return;
+                    };
+                    ui.ctx().copy_text(text);
+                    self.builder.copied = now + 1.5;
+                    ui.ctx().request_repaint_after_secs(1.6);
+                });
+                menu.response.on_hover_text("Export");
                 ui.menu_button("🗑", |ui| {
                     delete = ui.button(format!("Delete {}", deck.name)).clicked()
                 });
