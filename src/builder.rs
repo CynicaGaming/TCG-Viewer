@@ -294,6 +294,10 @@ impl App {
                 // A check mark for a moment, to show that it was copied.
                 let now = ui.input(|i| i.time);
                 let done = now < self.builder.copied;
+                if done {
+                    let left = (self.builder.copied - now) as f32;
+                    ui.ctx().request_repaint_after_secs(left + 0.05);
+                }
                 let menu = ui.menu_button(if done { "✔" } else { "📤" }, |ui| {
                     let text = if ui.button("Copy With Printings").clicked() {
                         deck.to_text()
@@ -304,7 +308,6 @@ impl App {
                     };
                     ui.ctx().copy_text(text);
                     self.builder.copied = now + 1.5;
-                    ui.ctx().request_repaint_after_secs(1.6);
                 });
                 menu.response.on_hover_text("Export");
                 ui.menu_button("🗑", |ui| {
