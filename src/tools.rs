@@ -31,10 +31,9 @@ pub struct Aim {
     pub held: bool,
 }
 
-const MOVES: [(&str, Zone); 7] = [
+const MOVES: [(&str, Zone); 6] = [
     ("Hand", Zone::Hand),
     ("Battlefield", Zone::Battlefield),
-    ("Stack", Zone::Stack),
     ("Graveyard", Zone::Graveyard),
     ("Exile", Zone::Exile),
     ("Command Zone", Zone::Command),
@@ -129,7 +128,7 @@ impl App {
                 self.number_menu(ui, card, &ids);
                 self.stack_menu(ui, card, &ids);
             }
-            if matches!(card.zone, Zone::Battlefield | Zone::Stack) {
+            if card.zone == Zone::Battlefield {
                 if item(ui, "Point At...") {
                     self.aim = Some(Aim {
                         cards: ids.clone(),
@@ -185,16 +184,9 @@ impl App {
             ui.separator();
             // Only a player's commander is shown there.
             let leads = ids.iter().all(|&id| self.game.card_mut(id).commander);
-            // Lands don't go on the stack, and a token would be gone.
-            let casts = ids.iter().all(|&id| !self.game.card_mut(id).stacks());
-            let offered = |zone| match zone {
-                Zone::Command => leads,
-                Zone::Stack => casts,
-                _ => true,
-            };
             for (label, zone) in MOVES
                 .into_iter()
-                .filter(|(_, zone)| *zone != card.zone && offered(*zone))
+                .filter(|(_, zone)| *zone != card.zone && (leads || *zone != Zone::Command))
             {
                 if item(ui, &format!("To {label}")) {
                     self.move_all(&ids, zone);
@@ -307,61 +299,63 @@ impl App {
     }
 
     pub fn library_menu(&mut self, response: &Response, player: usize) {
-        menu(response, |ui| {
-            if let Some(change) = steps(ui, self.amount as i32, "Cards") {
-                self.amount = change.of(self.amount as i32).clamp(1, 99) as usize;
-            }
-            let n = self.amount;
-            let cards = if n == 1 {
-                "Card".into()
-            } else {
-                format!("{n} Cards")
-            };
-            if item(ui, &format!("Draw {cards}")) {
-                (0..n).for_each(|_| self.game.draw(player));
-            }
-            if item(ui, &format!("Look At Top {cards}")) {
-                let only = Some(self.game.top(player, n));
-                self.game.note(
-                    self.me,
-                    &format!("looks at the top {}", cards.to_lowercase()),
-                );
-                self.browse = Some(Browse {
-                    zone: Zone::Library,
-                    player,
-                    only,
-                    filter: String::new(),
-                });
-            }
-            if item(ui, &format!("Mill {cards}")) {
-                self.game
-                    .top(player, n)
-                    .into_iter()
-                    .for_each(|id| self.game.move_card(id, Zone::Graveyard, player));
-            }
-            if item(ui, &format!("Exile Top {cards}")) {
-                self.game
-                    .top(player, n)
-                    .into_iter()
-                    .for_each(|id| self.game.move_card(id, Zone::Exile, player));
-            }
-            ui.separator();
-            if item(ui, "Search") {
-                self.game.note(
-                    self.me,
-                    &format!("searches {}'s library", self.game.players[player].name),
-                );
-                self.browse = Some(Browse {
-                    zone: Zone::Library,
-                    player,
-                    only: None,
-                    filter: String::new(),
-                });
-            }
-            if item(ui, "Shuffle") {
-                self.shuffle(player);
-            }
-        });
+        menu(response, |ui| self.library_options(ui, player));
+    }
+
+    fn library_options(&mut self, ui: &mut Ui, player: usize) {
+        if let Some(change) = steps(ui, self.amount as i32, "Cards") {
+            self.amount = change.of(self.amount as i32).clamp(1, 99) as usize;
+        }
+        let n = self.amount;
+        let cards = if n == 1 {
+            "Card".into()
+        } else {
+            format!("{n} Cards")
+        };
+        if item(ui, &format!("Draw {cards}")) {
+            (0..n).for_each(|_| self.game.draw(player));
+        }
+        if item(ui, &format!("Look At Top {cards}")) {
+            let only = Some(self.game.top(player, n));
+            self.game.note(
+                self.me,
+                &format!("looks at the top {}", cards.to_lowercase()),
+            );
+            self.browse = Some(Browse {
+                zone: Zone::Library,
+                player,
+                only,
+                filter: String::new(),
+            });
+        }
+        if item(ui, &format!("Mill {cards}")) {
+            self.game
+                .top(player, n)
+                .into_iter()
+                .for_each(|id| self.game.move_card(id, Zone::Graveyard, player));
+        }
+        if item(ui, &format!("Exile Top {cards}")) {
+            self.game
+                .top(player, n)
+                .into_iter()
+                .for_each(|id| self.game.move_card(id, Zone::Exile, player));
+        }
+        ui.separator();
+        if item(ui, "Search") {
+            self.game.note(
+                self.me,
+                &format!("searches {}'s library", self.game.players[player].name),
+            );
+            self.browse = Some(Browse {
+                zone: Zone::Library,
+                player,
+                only: None,
+                filter: String::new(),
+            });
+        }
+        if item(ui, "Shuffle") {
+            self.shuffle(player);
+        }
     }
 
     fn shuffle(&mut self, player: usize) {
@@ -371,14 +365,98 @@ impl App {
 
     /// For graveyards and exile.
     pub fn pile_menu(&mut self, response: &Response, zone: Zone, player: usize) {
-        menu(response, |ui| {
-            let all: Vec<usize> = self.game.zone(zone, player).iter().map(|c| c.id).collect();
-            if item(ui, "Shuffle Into Library") {
-                self.move_all(&all, Zone::Library);
-                self.shuffle(player);
+        menu(response, |ui| self.pile_options(ui, zone, player));
+    }
+
+    fn view(&mut self, ui: &mut Ui, zone: Zone, player: usize) {
+        if item(ui, "View") {
+            self.browse = Some(Browse {
+                zone,
+                player,
+                only: None,
+                filter: String::new(),
+            });
+        }
+    }
+
+    fn pile_options(&mut self, ui: &mut Ui, zone: Zone, player: usize) {
+        self.view(ui, zone, player);
+        let all: Vec<usize> = self.game.zone(zone, player).iter().map(|c| c.id).collect();
+        if item(ui, "Shuffle Into Library") {
+            self.move_all(&all, Zone::Library);
+            self.shuffle(player);
+        }
+        if zone == Zone::Graveyard && item(ui, "Exile All") {
+            self.move_all(&all, Zone::Exile);
+        }
+    }
+
+    fn hand_options(&mut self, ui: &mut Ui, player: usize) {
+        let all: Vec<usize> = self
+            .game
+            .zone(Zone::Hand, player)
+            .iter()
+            .map(|c| c.id)
+            .collect();
+        if item(ui, "Draw") {
+            self.game.draw(player);
+        }
+        if item(ui, "Mulligan") {
+            self.game.mulligan(player);
+        }
+        ui.separator();
+        if item(ui, "Discard At Random") {
+            self.game.discard_at_random(player);
+        }
+        if item(ui, "Discard All") {
+            self.move_all(&all, Zone::Graveyard);
+        }
+        if item(ui, "Shuffle Into Library") {
+            self.move_all(&all, Zone::Library);
+            self.shuffle(player);
+        }
+    }
+
+    /// Right-clicking empty table: what can be done with each zone. Another player's hand,
+    /// library and sideboard are left out.
+    pub fn field_menu(&mut self, ground: &Response, player: usize) {
+        let mine = player == self.me;
+        menu(ground, |ui| {
+            ui.set_min_width(130.0);
+            if !mine {
+                let name = &self.game.players[player].name;
+                ui.label(egui::RichText::new(name).color(DIM));
             }
-            if zone == Zone::Graveyard && item(ui, "Exile All") {
-                self.move_all(&all, Zone::Exile);
+            if mine {
+                ui.menu_button("Hand", |ui| self.hand_options(ui, player));
+                ui.menu_button("Library", |ui| self.library_options(ui, player));
+            }
+            for (name, zone) in [("Graveyard", Zone::Graveyard), ("Exile", Zone::Exile)] {
+                ui.menu_button(name, |ui| {
+                    if mine {
+                        self.pile_options(ui, zone, player);
+                    } else {
+                        self.view(ui, zone, player);
+                    }
+                });
+            }
+            if !mine {
+                return;
+            }
+            ui.menu_button("Sideboard", |ui| self.view(ui, Zone::Sideboard, player));
+            ui.menu_button("Battlefield", |ui| {
+                if item(ui, "Create Token") {
+                    self.tokens = Some(String::new());
+                }
+                if item(ui, "Untap All") {
+                    self.game.untap_all(player);
+                }
+            });
+            ui.separator();
+            self.roll_menu(ui);
+            let undo = self.game.rules.undo && !self.history.is_empty();
+            if ui.add_enabled_ui(undo, |ui| item(ui, "Undo")).inner {
+                self.undo();
             }
         });
     }
@@ -796,18 +874,27 @@ pub fn badge(
     painter.galley(rect.center() - galley.size() / 2.0, galley, color);
 }
 
-/// A card's counters, note and changed numbers, on top of the drawn card.
-pub fn paint_marks(painter: &egui::Painter, upright: Rect, angle: f32, card: &Card) {
+/// Covers the numbers on the picture of a printed card with others, at the same size.
+pub fn cover_stats(painter: &egui::Painter, upright: Rect, angle: f32, stats: &str) {
+    let (w, h) = (upright.width(), upright.height());
+    let foot = Rot2::from_angle(angle) * vec2(w * 0.355, h * 0.424);
+    badge(
+        painter,
+        upright.center() + foot,
+        stats,
+        w * 0.072,
+        ACCENT,
+        w,
+    );
+}
+
+/// A card's counters and note, on top of the drawn card.
+pub fn paint_marks(painter: &egui::Painter, upright: Rect, card: &Card) {
     let w = upright.width();
     let size = (w * 0.13).clamp(11.0, 24.0);
     let badge = |center: Pos2, text: &str, size: f32, color: Color32| {
         badge(painter, center, text, size, color, w * 1.1);
     };
-    if let Some(stats) = card.stats() {
-        // Over the printed numbers, at the bottom right of the card.
-        let foot = Rot2::from_angle(angle) * vec2(w * 0.3, upright.height() / 2.0 - w * 0.13);
-        badge(upright.center() + foot, &stats, size * 1.35, ACCENT);
-    }
     // Counters in rows of four over the picture, and the note below them.
     let each = (w * 0.23).clamp(14.0, 38.0);
     let shown: Vec<usize> = (0..COLORS.len())

@@ -22,10 +22,9 @@ click **Download Update**, then **Restart To Update**.
 
 | Do this | To |
 |---|---|
-| Double-click a card in hand, or drag it to the battlefield | play it; instants and sorceries show on the stack, over the battlefield |
+| Double-click a card in hand, or drag it to the battlefield | play it; move instants and sorceries to the graveyard yourself when you are done |
 | Double-click your commander, in the circle at the bottom | cast it; the tax shows on it, and it is dark while it is away |
 | Drop your commander on its circle | put it back in the command zone |
-| Double-click a card on the stack, or drag it away | be done with it: a spell goes to the graveyard, anything else to the battlefield |
 | Click a permanent | tap or untap it |
 | Drag any card | move it to another zone, or to another player's side |
 | Shift-click, or drag a box around cards | select several, then tap, drag or right-click them together |
@@ -35,6 +34,7 @@ click **Download Update**, then **Restart To Update**.
 | Drop a land or token on another | stack them; matching ones do it by themselves unless you turn that off in **Settings** |
 | Drop a stacked card on empty table | take it out of the stack |
 | Click your library | draw |
+| Right-click empty table | options for your hand, library, graveyard, exile, sideboard and battlefield, and dice |
 | Right-click a library | draw, look at, mill or exile any number, search, shuffle |
 | Click a graveyard or exile pile | see every card in it; right-click to shuffle it in |
 | **Token** | create any token, with the ones your deck makes first |

@@ -456,11 +456,22 @@ impl App {
         if hidden {
             self.printer.paint_back(painter, upright, angle);
             if card.zone != Zone::Library {
-                tools::paint_marks(painter, upright, angle, card);
+                tools::paint_marks(painter, upright, card);
             }
             return None;
         }
-        let keyword = self.paint_face(painter, upright, &card.info, card.side, angle);
+        // Numbers a player has set are printed like the ones they replace.
+        let stats = card.stats();
+        let changed = stats.as_ref().map(|stats| {
+            let mut info = CardInfo::clone(&card.info);
+            info.faces[card.side].stats.clone_from(stats);
+            info
+        });
+        let info = changed.as_ref().unwrap_or(&card.info);
+        let keyword = self.paint_face(painter, upright, info, card.side, angle);
+        if let Some(stats) = stats.filter(|_| self.as_image(card.face())) {
+            tools::cover_stats(painter, upright, angle, &stats);
+        }
         let selected = self.selected.contains(&card.id);
         if card.commander || selected {
             let stroke = if selected {
@@ -473,7 +484,7 @@ impl App {
                     .with_angle(angle),
             );
         }
-        tools::paint_marks(painter, upright, angle, card);
+        tools::paint_marks(painter, upright, card);
         keyword
     }
 
@@ -483,7 +494,7 @@ impl App {
         let id = Id::unique(("card", card.id, card.zone as u8, ui.layer_id()));
         let response = ui.interact(rect, id, Sense::click_and_drag());
         let on_table = ui.layer_id().order == egui::Order::Background;
-        if on_table && matches!(card.zone, Zone::Battlefield | Zone::Stack) {
+        if on_table && card.zone == Zone::Battlefield {
             self.places.push((card.id, rect));
         }
         let mut keyword = None;

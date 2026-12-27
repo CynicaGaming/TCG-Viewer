@@ -3,8 +3,9 @@
 //! card, and the text takes whatever space it needs from the art.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, hash_map::DefaultHasher},
     fs,
+    hash::{Hash, Hasher},
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, OnceLock},
@@ -575,7 +576,7 @@ fn mana(pen: &Pen, right: Pos2, cost: &str, size: f32) -> f32 {
     width
 }
 
-type Key = (*const Face, u32, u32, u32);
+type Key = (u64, u32, u32, u32);
 
 /// Paints cards. Fitting the text is slow to repeat every frame, so the results are kept.
 pub struct Printer {
@@ -675,10 +676,12 @@ impl Printer {
             self.fitted.clear();
         }
         let ratio = art.map_or_else(|| usual_ratio(card, side), |size| size.x / size.y);
-        // Cards are loaded once and never freed, so a face's address identifies it.
-        let face = std::ptr::from_ref(&card.faces[side]);
+        // By what is printed, because a card's numbers can be changed.
+        let mut face = DefaultHasher::new();
+        let printed = &card.faces[side];
+        (&card.id, side, &printed.name, &printed.text, &printed.stats).hash(&mut face);
         let key = (
-            face,
+            face.finish(),
             width.to_bits(),
             ratio.to_bits(),
             ctx.pixels_per_point().to_bits(),

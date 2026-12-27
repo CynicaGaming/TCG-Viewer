@@ -19,7 +19,8 @@ pub enum Zone {
     Graveyard,
     Exile,
     Command,
-    Stack,
+    /// Cards from outside the game. Only looked through.
+    Sideboard,
     /// Where tokens go when they leave the battlefield (111.7). Never shown.
     Gone,
 }
@@ -33,7 +34,7 @@ impl Zone {
             Zone::Graveyard => "into the graveyard",
             Zone::Exile => "into exile",
             Zone::Command => "into the command zone",
-            Zone::Stack => "onto the stack",
+            Zone::Sideboard => "into the sideboard",
             Zone::Gone => "away",
         }
     }
@@ -117,10 +118,6 @@ impl Card {
 
     pub fn kind(&self) -> Kind {
         self.face().kind()
-    }
-
-    pub fn is_spell(&self) -> bool {
-        matches!(self.kind(), Kind::Instant | Kind::Sorcery)
     }
 
     /// Whether it can be in a stack with others on the battlefield.
@@ -249,16 +246,15 @@ impl Game {
         let commander = decks.iter().any(|d| d.has_commander());
         let mut cards = Vec::new();
         for (owner, deck) in decks.iter().enumerate() {
-            for entry in deck
-                .entries
-                .iter()
-                .filter(|e| e.section != Section::Sideboard)
-            {
+            for entry in &deck.entries {
                 for _ in 0..entry.count {
                     let is_commander = entry.section == Section::Commander;
                     let mut card = Card::new(cards.len(), &entry.card, owner);
                     if is_commander {
                         (card.commander, card.zone) = (true, Zone::Command); // 903.6
+                    }
+                    if entry.section == Section::Sideboard {
+                        card.zone = Zone::Sideboard;
                     }
                     cards.push(card);
                 }
@@ -303,10 +299,10 @@ impl Game {
         self.rules = rules;
     }
 
-    /// The cards a player sees as theirs in a zone, bottom first. The stack is shared.
+    /// The cards a player sees as theirs in a zone, bottom first.
     pub fn zone(&self, zone: Zone, player: usize) -> Vec<Card> {
         let belongs = |c: &&Card| match zone {
-            Zone::Stack | Zone::Gone => true,
+            Zone::Gone => true,
             Zone::Battlefield => c.controller == player,
             _ => c.owner == player,
         };
@@ -340,7 +336,7 @@ impl Game {
         });
     }
 
-    /// Puts a card on top of a zone. `player` is who controls it on the battlefield or stack.
+    /// Puts a card on top of a zone. `player` is who controls it on the battlefield.
     pub fn move_card(&mut self, id: usize, to: Zone, player: usize) {
         let before = self.card_mut(id).clone();
         self.relocate(id, to, player);
@@ -350,11 +346,10 @@ impl Game {
         let land = before.kind() == Kind::Land;
         let text = match (before.zone, to) {
             (Zone::Hand, Zone::Battlefield) if land => "plays {}".to_string(),
-            (_, Zone::Stack) => "casts {}".into(),
             _ => format!("puts {{}} {}", to.place()),
         };
         // Names stay secret between hand and library, and for face-down cards.
-        let hidden = |zone| matches!(zone, Zone::Hand | Zone::Library);
+        let hidden = |zone| matches!(zone, Zone::Hand | Zone::Library | Zone::Sideboard);
         let secret = before.face_down || hidden(before.zone) && hidden(to);
         self.record(player, &text, (!secret).then_some(before.info));
     }
@@ -365,18 +360,8 @@ impl Game {
             .iter()
             .position(|c| c.id == id)
             .expect("card ids never leave the game");
-        let card = &self.cards[i];
-        let from = card.zone;
-        // shortcut: 400.4a blocks these even face down, lift it when manifest is supported
-        let blocked = match to {
-            Zone::Battlefield => card.is_spell(),
-            Zone::Stack => card.kind() == Kind::Land, // 305.9
-            _ => false,
-        };
-        if blocked {
-            return;
-        }
-        let to = if card.token && to != Zone::Battlefield {
+        let from = self.cards[i].zone;
+        let to = if self.cards[i].token && to != Zone::Battlefield {
             Zone::Gone
         } else {
             to
@@ -390,24 +375,19 @@ impl Game {
             card.counters = [0; COLORS.len()];
             card.note.clear();
             card.pile = Pile::Alike;
-            if (from, to) != (Zone::Stack, Zone::Battlefield) {
-                card.attached = None; // an Aura resolves onto what it was cast on (608.3b)
-            }
+            card.attached = None;
             for other in self.cards.iter_mut().filter(|c| c.attached == Some(id)) {
                 other.attached = None; // it stays, and the players decide what happens to it
             }
             self.arrows
                 .retain(|(source, target)| *source != id && *target != Target::Card(id));
             // A card keeps the side it was played as, and shows its front everywhere else (712.8a).
-            if !matches!(to, Zone::Stack | Zone::Battlefield) {
+            if to != Zone::Battlefield {
                 card.side = 0;
             }
         }
-        if card.commander && from == Zone::Command && to == Zone::Stack {
-            card.casts += 1; // 903.8
-        }
         card.controller = match to {
-            Zone::Battlefield | Zone::Stack => player,
+            Zone::Battlefield => player,
             _ => card.owner, // 400.3
         };
         card.zone = to;
@@ -605,21 +585,16 @@ impl Game {
         self.cards.insert(0, card);
     }
 
-    /// Plays a card. Instants and sorceries wait on the stack for everyone to see, and anything
-    /// else goes right to the battlefield.
+    /// Plays a card onto the battlefield. Instants and sorceries go there too, until a player
+    /// moves them on.
     pub fn play(&mut self, id: usize) {
         let card = self.card_mut(id);
         let (owner, land) = (card.owner, card.kind() == Kind::Land);
-        let to = if card.is_spell() {
-            Zone::Stack
-        } else {
-            Zone::Battlefield
-        };
-        if card.zone == Zone::Command && to == Zone::Battlefield {
+        if card.zone == Zone::Command {
             card.casts += 1; // 903.8
         }
         let info = Arc::clone(&card.info);
-        self.relocate(id, to, owner);
+        self.relocate(id, Zone::Battlefield, owner);
         self.record(
             owner,
             if land { "plays {}" } else { "casts {}" },
@@ -627,16 +602,12 @@ impl Game {
         );
     }
 
-    /// Puts a card from the stack where it goes when it is done.
-    pub fn finish(&mut self, id: usize) {
-        let card = self.card_mut(id).clone();
-        let to = if card.is_spell() {
-            Zone::Graveyard
-        } else {
-            Zone::Battlefield
-        };
-        self.relocate(id, to, card.controller);
-        self.record(card.controller, "resolves {}", Some(card.info));
+    /// Puts a card from a player's hand into their graveyard.
+    pub fn discard_at_random(&mut self, player: usize) {
+        if let Some(card) = fastrand::choice(self.zone(Zone::Hand, player)) {
+            self.relocate(card.id, Zone::Graveyard, player);
+            self.record(player, "discards {} at random", Some(card.info));
+        }
     }
 
     pub fn draw(&mut self, player: usize) {
@@ -767,26 +738,31 @@ mod tests {
     }
 
     #[test]
-    fn only_spells_wait_on_the_stack_and_nothing_waits_for_them() {
+    fn everything_is_played_onto_the_battlefield() {
         let mut game = new_game(2, false);
-        let (creature, instant) = (
-            find(&game, Kind::Creature, 0),
-            find(&game, Kind::Instant, 1),
-        );
-        game.play(creature);
-        game.play(instant);
-        assert_eq!(game.card_mut(creature).zone, Zone::Battlefield);
-        assert_eq!(game.card_mut(instant).zone, Zone::Stack);
+        for kind in [Kind::Land, Kind::Creature, Kind::Instant] {
+            let id = find(&game, kind, 0);
+            game.play(id);
+            assert_eq!(game.card_mut(id).zone, Zone::Battlefield);
+        }
         game.next_step();
         assert_eq!(game.step, 1);
-        game.finish(instant);
-        assert_eq!(game.card_mut(instant).zone, Zone::Graveyard);
-        game.move_card(instant, Zone::Battlefield, 1);
-        assert_eq!(game.card_mut(instant).zone, Zone::Graveyard);
-        // A player can still put anything there for others to answer.
-        game.move_card(creature, Zone::Stack, 0);
-        game.finish(creature);
-        assert_eq!(game.card_mut(creature).zone, Zone::Battlefield);
+    }
+
+    #[test]
+    fn a_sideboard_stays_out_of_the_library() {
+        let library = crate::cards::Library::new(vec![
+            sample("Forest", "Basic Land — Forest", "G"),
+            sample("Bear", "Creature — Bear", "G"),
+        ]);
+        let deck = Deck::parse("Test", "[Main]\n60 Forest\n\n[Sideboard]\n2 Bear", &library);
+        let mut game = Game::new(&[&deck]);
+        let side = game.zone(Zone::Sideboard, 0);
+        assert_eq!((side.len(), game.zone(Zone::Library, 0).len()), (2, 53));
+        game.move_card(side[0].id, Zone::Hand, 0);
+        assert_eq!(game.log.last().unwrap().text, "puts a card into hand");
+        game.discard_at_random(0);
+        assert_eq!(game.zone(Zone::Hand, 0).len(), 7);
     }
 
     #[test]
@@ -843,19 +819,12 @@ mod tests {
     }
 
     #[test]
-    fn an_aura_resolves_onto_its_target() {
+    fn changing_a_card_can_be_undone() {
         let mut game = new_game(2, false);
-        let (host, aura) = (
-            find(&game, Kind::Creature, 1),
-            find(&game, Kind::Creature, 0),
-        );
-        game.move_card(host, Zone::Battlefield, 1);
-        game.move_card(aura, Zone::Stack, 0);
-        game.attach(aura, host);
-        game.finish(aura);
-        assert_eq!(game.card_mut(aura).attached, Some(host));
+        let id = find(&game, Kind::Creature, 0);
+        game.play(id);
         let before = game.clone();
-        game.card_mut(aura).counters[3] = 1;
+        game.card_mut(id).counters[3] = 1;
         assert!(!before.same(&game) && before.same(&before.clone()));
     }
 

@@ -143,7 +143,6 @@ impl App {
                 self.corner(ui, spots.corner);
                 self.hand(ui, spots.hand);
                 self.bar(ui, spots.bar);
-                self.stack(ui, area, line);
                 self.arrows(ui);
                 self.show_notice(ui, pos2(area.center().x, line));
                 let menu = Rect::from_min_size(area.min + vec2(6.0, 3.0), vec2(34.0, 26.0));
@@ -248,7 +247,7 @@ impl App {
                 card.zone == Zone::Battlefield && zone == Zone::Battlefield && card.attaches()
             }) {
                 Some(host) => self.game.attach(id, host),
-                // Playing it shows spells to everyone and counts what a commander costs.
+                // Playing it counts what a commander costs.
                 None if zone == Zone::Battlefield
                     && matches!(card.zone, Zone::Hand | Zone::Command) =>
                 {
@@ -571,6 +570,7 @@ impl App {
     fn field(&mut self, ui: &mut Ui, rect: Rect, player: usize, top: bool) {
         let ground = self.drop_zone(ui, rect, Zone::Battlefield, player);
         self.box_select(ui, &ground);
+        self.field_menu(&ground, player);
         // Attached cards are drawn with the one they are on.
         let cards = self.game.zone(Zone::Battlefield, player);
         let (mut back, front): (Vec<_>, Vec<_>) = cards
@@ -1082,50 +1082,6 @@ impl App {
                 }
             });
         });
-    }
-
-    /// Spells everyone should see, over the right of the battlefield, the latest in front. They
-    /// stay until a player moves them, which a double-click does too.
-    fn stack(&mut self, ui: &mut Ui, area: Rect, middle: f32) {
-        let stack = self.game.zone(Zone::Stack, 0);
-        if stack.is_empty() {
-            return;
-        }
-        let height = area.height() * 0.3;
-        let step = (height * 0.13).min(area.height() * 0.25 / stack.len() as f32);
-        let whole = height + step * (stack.len() - 1) as f32;
-        let min = pos2(
-            area.right() - 210.0 - height * CARD_RATIO,
-            middle - whole / 2.0,
-        );
-        let size = vec2(height * CARD_RATIO, height);
-        let shade = Rect::from_min_size(min, vec2(size.x, whole))
-            .expand(8.0)
-            .with_min_y(min.y - 28.0);
-        ui.interact(shade, Id::unique("stack"), Sense::click()); // so the cards below aren't clicked
-        ui.painter().rect(
-            shade,
-            10.0,
-            Color32::from_black_alpha(215),
-            Stroke::new(1.5, ACCENT),
-            StrokeKind::Inside,
-        );
-        line(
-            ui.painter(),
-            shade.min + vec2(10.0, 7.0),
-            size.x,
-            &format!("Stack {}", stack.len()),
-            14.0,
-            TEXT,
-        );
-        for (i, card) in stack.iter().enumerate() {
-            let place = Rect::from_min_size(min + vec2(0.0, i as f32 * step), size);
-            let response = self.card(ui, place, card, false);
-            let aimed = response.clicked() && self.aim_at(Target::Card(card.id));
-            if !aimed && self.plays(&response) {
-                self.game.finish(card.id);
-            }
-        }
     }
 
     fn game_log(&mut self, ui: &mut Ui) {
