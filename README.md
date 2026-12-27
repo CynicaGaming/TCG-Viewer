@@ -23,8 +23,8 @@ click **Download Update**, then **Restart To Update**.
 | Do this | To |
 |---|---|
 | Double-click a card in hand, or drag it to the battlefield | play a land, or cast anything else |
-| Double-click your commander, next to your name | cast it; the tax shows on it, and it is dark while it is away |
-| Drop your commander on your name | put it back in the command zone |
+| Double-click your commander, in the circle at the bottom | cast it; the tax shows on it, and it is dark while it is away |
+| Drop your commander on its circle | put it back in the command zone |
 | **Resolve** | resolve the top of the stack |
 | Click a permanent | tap or untap it |
 | Drag any card | move it to another zone, or to another player's side |
@@ -38,8 +38,8 @@ click **Download Update**, then **Restart To Update**.
 | Right-click a library | draw, look at, mill or exile any number, search, shuffle |
 | Click a graveyard or exile pile | see every card in it; right-click to shuffle it in |
 | **Token** | create any token, with the ones your deck makes first |
-| Click a player's name | change life, poison, energy, experience and commander damage, or sit in their place |
-| The gold button, a later phase, or **End Turn** | move the turn on; untapping and drawing are automatic |
+| Click a player's name or life | change life, poison, energy, experience and commander damage, or sit in their place |
+| The gold button, the icon of a later step, or **End Turn** | move the turn on; untapping and drawing are automatic |
 | The menu at the top left | build decks, go to the main menu, change settings, hide the game log |
 
 Keys, which can be changed in **Settings** except the last two: **Space** resolves or goes to the next
@@ -113,6 +113,7 @@ The app only looks for releases of this repository, and needs it to be public.
 - `src/settings.rs`: the settings, their file and their page
 - `src/lobby.rs`: hosting, joining, local games for testing and the rules a host sets; nothing is sent over a network yet
 - `src/table.rs`: the table
+- `src/icons.rs`: the icons for the steps of a turn
 - `src/tools.rs`: the menus, tokens, arrows, dice and undo
 - `src/builder.rs`: the deck builder screen
 - `src/typeset.rs`: sets a card's wording in type and decides where everything goes

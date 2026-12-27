@@ -7,6 +7,7 @@ mod decks;
 mod drawn;
 mod game;
 mod home;
+mod icons;
 mod images;
 mod keywords;
 mod lobby;
@@ -152,6 +153,9 @@ struct App {
     places: Vec<(usize, Rect)>,
     last_places: Vec<(usize, Rect)>,
     plates: Vec<(usize, Rect)>,
+    last_plates: Vec<(usize, Rect)>,
+    /// One for each step of a turn.
+    step_icons: Vec<egui::TextureHandle>,
     /// The last roll, and when it was made.
     notice: Option<(String, f64)>,
     /// The game before each action, for undo.
@@ -356,6 +360,8 @@ impl App {
             places: Vec::new(),
             last_places: Vec::new(),
             plates: Vec::new(),
+            last_plates: Vec::new(),
+            step_icons: icons::load(ctx),
             notice: None,
             history: Vec::new(),
             raised: None,

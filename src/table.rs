@@ -18,14 +18,9 @@ use crate::{
 
 const BAR: f32 = 46.0;
 const CORNER: f32 = 188.0;
-/// A step to jump to, by its place in `STEPS`.
-const PHASES: [(&str, usize); 5] = [
-    ("Beginning", 0),
-    ("Main 1", 3),
-    ("Combat", 4),
-    ("Main 2", 9),
-    ("End", 10),
-];
+/// How wide your portrait is, and how far it stands out above the bar.
+const FACE: f32 = 78.0;
+const RISE: f32 = FACE + 8.0 - BAR;
 
 /// Where everything goes. Nothing overlaps, so a dropped card always has one target.
 struct Spots {
@@ -105,7 +100,8 @@ impl App {
         let taken_back = self.history.len();
         self.shortcuts(ui.ctx());
         self.last_places = std::mem::take(&mut self.places);
-        self.plates.clear();
+        self.last_plates = std::mem::take(&mut self.plates);
+        self.return_commander(ui);
         self.dragged = egui::DragAndDrop::payload::<usize>(ui.ctx())
             .map(|id| self.group(*id))
             .unwrap_or_default();
@@ -150,7 +146,7 @@ impl App {
                 self.stack(ui, area, line);
                 self.arrows(ui);
                 self.show_notice(ui, pos2(area.center().x, line));
-                let menu = Rect::from_min_size(area.min + vec2(10.0, 8.0), vec2(34.0, 30.0));
+                let menu = Rect::from_min_size(area.min + vec2(6.0, 3.0), vec2(34.0, 26.0));
                 ui.scope_builder(UiBuilder::new().max_rect(menu), |ui| self.menu(ui));
             });
         self.browse_window(ui.ctx());
@@ -303,73 +299,138 @@ impl App {
             let card = card.translate(vec2(0.0, top.top() + shown - 2.0 * hang - card.height()));
             self.printer.paint_back(&painter, card, -lean);
         }
-        let plate = Rect::from_center_size(
-            pos2(top.center().x, top.bottom() - 24.0),
-            vec2(top.width().min(230.0), 44.0),
-        );
-        self.plate(ui, plate, player);
+        let face = (header * 0.72).min(FACE);
+        let middle = pos2(top.center().x, top.bottom() - 8.0 - face / 2.0);
+        let strip = Rect::from_center_size(middle, vec2((top.width() - 8.0).min(310.0), 38.0));
+        self.plate(ui, strip, middle, face, player);
     }
 
-    /// The commander, name and life. Clicking it opens everything else that is counted for a
-    /// player, and a commander dropped on it goes back to the command zone.
-    fn plate(&mut self, ui: &mut Ui, rect: Rect, player: usize) {
-        let response = ui.interact(rect, Id::unique(("plate", player)), Sense::click());
-        self.plates.push((player, rect));
+    /// Puts a commander dropped on its player's plate back in the command zone. Your portrait
+    /// stands in front of your hand, so this has to come before the hand gets to see the drop.
+    fn return_commander(&mut self, ui: &Ui) {
+        if !ui.input(|i| i.pointer.any_released()) {
+            return;
+        }
+        let Some((id, pos)) =
+            egui::DragAndDrop::payload::<usize>(ui.ctx()).zip(ui.ctx().pointer_latest_pos())
+        else {
+            return;
+        };
+        let card = self.game.card_mut(*id).clone();
+        let owns = |(player, rect): &(usize, Rect)| *player == card.owner && rect.contains(pos);
+        if card.commander && self.last_plates.iter().any(owns) {
+            egui::DragAndDrop::clear_payload(ui.ctx());
+            self.game.move_card(card.id, Zone::Command, card.owner);
+        }
+    }
+
+    /// A player's commander in a circle with their life below it, and their name on a strip
+    /// behind. Clicking it opens everything else that is counted for a player.
+    fn plate(&mut self, ui: &mut Ui, strip: Rect, middle: Pos2, face: f32, player: usize) {
+        let mine = player == self.me;
+        let leaders = self.leaders(player);
+        // Two commanders are a little smaller and overlap.
+        let (size, apart) = if leaders.len() > 1 {
+            (face * 0.84, face * 0.33)
+        } else {
+            (face, 0.0)
+        };
+        let circles = [-apart, apart].map(|x| {
+            Rect::from_center_size(middle + vec2(x, (face - size) / 2.0), Vec2::splat(size))
+        });
+        let whole = circles[0].union(circles[1]);
+        let mut response = ui.interact(strip, Id::unique(("plate", player)), Sense::click())
+            | ui.interact(whole, Id::unique(("face", player)), Sense::click());
+        self.plates.extend([(player, whole), (player, strip)]);
+
         let picking = self.aim.is_some();
+        let active = self.game.active == player;
+        let ring = if active { ACCENT } else { LINE };
+        if !mine {
+            let fill = if response.hovered() {
+                MAT
+            } else {
+                Color32::from_black_alpha(185)
+            };
+            let edge = Stroke::new(if active { 2.0 } else { 1.0 }, ring);
+            ui.painter()
+                .rect(strip, strip.height() / 2.0, fill, edge, StrokeKind::Inside);
+        }
+        let p = self.game.players[player].clone();
+        let (note, color) = self.note(player);
+        // The name left of the portrait and the note right of it, or both on the left on your bar.
+        let write = |text: &str, size: f32, color: Color32, y: f32, right: bool| {
+            let room = if right {
+                strip.right() - whole.right()
+            } else {
+                whole.left() - strip.left()
+            };
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                text.into(),
+                FontId::proportional(size),
+                color,
+            );
+            job.wrap = egui::text::TextWrapping::truncate_at_width(room - 22.0);
+            let galley = ui.painter().layout_job(job);
+            let x = if right {
+                whole.right() + 9.0
+            } else {
+                whole.left() - 9.0 - galley.size().x
+            };
+            let top = strip.center().y + y - galley.size().y / 2.0;
+            ui.painter().galley(pos2(x, top), galley, color);
+        };
+        write(&p.name, 15.0, TEXT, if mine { -9.0 } else { 0.0 }, false);
+        write(&note, 12.0, color, if mine { 9.0 } else { 0.0 }, !mine);
+
+        for (card, circle) in leaders.iter().zip(circles) {
+            self.portrait(ui, circle, card, ring, picking);
+        }
+        if leaders.is_empty() {
+            let (painter, radius) = (ui.painter(), size / 2.0);
+            painter.circle(
+                middle,
+                radius,
+                Color32::from_rgb(84, 30, 38),
+                Stroke::new(3.0, ring),
+            );
+            let letter = p
+                .name
+                .chars()
+                .next()
+                .unwrap_or(' ')
+                .to_uppercase()
+                .to_string();
+            let font = FontId::new(size * 0.55, egui::FontFamily::Name("book bold".into()));
+            painter.text(middle, Align2::CENTER_CENTER, letter, font, TEXT);
+        }
+
+        // The life total, on the lower edge of the portrait.
+        let life = Rect::from_center_size(
+            pos2(middle.x, middle.y + face / 2.0 - 6.0),
+            vec2(if p.life.abs() > 999 { 74.0 } else { 58.0 }, 27.0),
+        );
+        response |= ui.interact(life, Id::unique(("life", player)), Sense::click());
+        let fill = if response.hovered() { MAT } else { INK };
+        ui.painter().rect(
+            life,
+            life.height() / 2.0,
+            fill,
+            Stroke::new(2.0, ring),
+            StrokeKind::Inside,
+        );
+        let color = if self.game.loss(player).is_some() {
+            LOST
+        } else {
+            TEXT
+        };
+        let font = FontId::proportional(22.0);
+        ui.painter()
+            .text(life.center(), Align2::CENTER_CENTER, p.life, font, color);
+
         if response.clicked() {
             self.aim_at(Target::Player(player));
         }
-        let edge = if self.game.active == player {
-            Stroke::new(2.0, ACCENT)
-        } else {
-            Stroke::new(1.0, LINE)
-        };
-        let fill = if response.hovered() {
-            MAT
-        } else {
-            Color32::from_black_alpha(185)
-        };
-        ui.painter().rect(rect, 8.0, fill, edge, StrokeKind::Inside);
-        if let Some(id) = response.dnd_release_payload::<usize>()
-            && self.leaders(player).iter().any(|c| c.id == *id)
-        {
-            self.game.move_card(*id, Zone::Command, player);
-        }
-        let side = rect.height() - 6.0;
-        let mut left = rect.left() + 3.0;
-        for card in self.leaders(player) {
-            let portrait = Rect::from_min_size(pos2(left, rect.top() + 3.0), vec2(side, side));
-            self.portrait(ui, portrait, &card, picking);
-            left += side + 3.0;
-        }
-        left += 6.0;
-        let p = &self.game.players[player];
-        let life = FontId::proportional(26.0);
-        let life = ui.painter().text(
-            rect.right_center() - vec2(12.0, 0.0),
-            Align2::RIGHT_CENTER,
-            p.life.to_string(),
-            life,
-            TEXT,
-        );
-        let (note, color) = self.note(player);
-        let width = life.left() - left - 8.0;
-        line(
-            ui.painter(),
-            pos2(left, rect.top() + 5.0),
-            width,
-            &p.name,
-            15.0,
-            TEXT,
-        );
-        line(
-            ui.painter(),
-            pos2(left, rect.top() + 24.0),
-            width,
-            &note,
-            12.0,
-            color,
-        );
         if !picking {
             self.player_popup(&response, player);
         }
@@ -389,7 +450,7 @@ impl App {
 
     /// A commander's face on its player's plate. In the command zone it is the card itself, and
     /// it is dark while the card is somewhere else.
-    fn portrait(&mut self, ui: &mut Ui, rect: Rect, card: &Card, picking: bool) {
+    fn portrait(&mut self, ui: &mut Ui, rect: Rect, card: &Card, ring: Color32, picking: bool) {
         let home = card.zone == Zone::Command;
         // Otherwise a click goes to the plate behind it.
         let sense = if home && card.controller == self.me && !picking {
@@ -398,31 +459,38 @@ impl App {
             Sense::hover()
         };
         let response = ui.interact(rect, Id::unique(("portrait", card.id)), sense);
-        let away = !home || self.dragged.contains(&card.id);
+        let radius = rect.width() / 2.0;
+        ui.painter().circle_filled(rect.center(), radius, INK);
         if let Some((texture, size)) = self.images.art(&card.info.faces[0]) {
             let square = vec2((size.y / size.x).min(1.0), (size.x / size.y).min(1.0));
             let part = Rect::from_center_size(pos2(0.5, square.y / 2.0), square);
-            let tint = if away {
+            let tint = if !home || self.dragged.contains(&card.id) {
                 Color32::from_gray(70)
             } else {
                 Color32::WHITE
             };
-            ui.painter().image(texture, rect, part, tint);
+            let picture = rect.shrink(1.0);
+            ui.painter().add(
+                egui::epaint::RectShape::filled(picture, picture.width() / 2.0, tint)
+                    .with_texture(texture, part),
+            );
         }
-        let edge = if ui.rect_contains_pointer(rect) {
+        // The corners of the box are outside the circle.
+        let pointed = ui.rect_contains_pointer(rect)
+            && ui
+                .ctx()
+                .pointer_latest_pos()
+                .is_some_and(|pos| pos.distance(rect.center()) < radius);
+        if pointed {
             self.point_at(ui, &card.info, card.side);
-            Stroke::new(2.0, TEXT)
-        } else if away {
-            Stroke::new(1.0, LINE)
-        } else {
-            Stroke::new(1.5, ACCENT)
-        };
+        }
+        let ring = Stroke::new(3.0, if pointed { TEXT } else { ring });
         ui.painter()
-            .rect_stroke(rect, 3.0, edge, StrokeKind::Inside);
+            .circle_stroke(rect.center(), radius - 1.5, ring);
         let tax = 2 * card.casts; // 903.8
         if home && tax > 0 {
-            let corner = rect.right_bottom() - vec2(11.0, 7.0);
-            badge(ui.painter(), corner, &format!("+{tax}"), 11.0, ACCENT, 40.0);
+            let corner = rect.center() + vec2(0.72, -0.72) * radius;
+            badge(ui.painter(), corner, &format!("+{tax}"), 13.0, ACCENT, 40.0);
         }
         if sense == Sense::hover() {
             return;
@@ -804,7 +872,10 @@ impl App {
                 rect.right() - raised_size.x / 2.0,
             );
             Rect::from_min_size(
-                pos2(x - raised_size.x / 2.0, rect.bottom() - raised_size.y),
+                pos2(
+                    x - raised_size.x / 2.0,
+                    rect.bottom() - RISE - raised_size.y, // clear of your portrait
+                ),
                 raised_size,
             )
         };
@@ -819,7 +890,9 @@ impl App {
             // Along the hand itself, moving sideways picks the next card. Above it, the card that
             // is up stays up, so its keywords can be pointed at.
             let next = pointer.and_then(|p| {
-                if ui.rect_contains_pointer(rect) {
+                if self.last_plates.iter().any(|(_, plate)| plate.contains(p)) {
+                    None
+                } else if ui.rect_contains_pointer(rect) {
                     (0..cards.len())
                         .rev()
                         .find(|&i| spot(i).0.x_range().contains(p.x) && p.y > spot(i).0.top())
@@ -865,74 +938,76 @@ impl App {
             },
             Color32::from_rgb(18, 24, 23),
         );
-        let plate = Rect::from_min_size(
-            rect.min + vec2(3.0, 1.0),
-            vec2((rect.width() * 0.3).clamp(170.0, 240.0), 44.0),
+        let mine = self.game.active == self.me;
+        let whose = if mine {
+            "Your Turn".into()
+        } else {
+            format!("{}'s Turn", self.game.players[self.game.active].name)
+        };
+        let limit = match LIMITS[self.game.rules.limit] {
+            "Off" => String::new(),
+            limit => format!(" of {limit}"),
+        };
+        let when = format!(
+            "Turn {}{limit}, {}",
+            self.game.turn, STEPS[self.game.step].1
         );
-        self.plate(ui, plate, self.me);
-        let rest = Rect::from_min_max(
-            pos2(plate.right() + 14.0, rect.top()),
-            rect.max - vec2(8.0, 0.0),
+        let half = rect.width() / 2.0;
+        let left = rect.min + vec2(14.0, 4.0);
+        let color = if mine { ACCENT } else { TEXT };
+        line(ui.painter(), left, half * 0.5, &whose, 17.0, color);
+        let below = left + vec2(0.0, 21.0);
+        line(ui.painter(), below, half * 0.5, &when, 12.5, DIM);
+
+        let middle = pos2(rect.center().x, rect.bottom() - 8.0 - FACE / 2.0);
+        self.step_buttons(ui, rect.with_min_x(middle.x + FACE * 0.75 + 8.0));
+        let strip = Rect::from_min_max(
+            pos2(rect.left() + half * 0.55, rect.top()),
+            pos2(middle.x, rect.bottom()),
         );
-        ui.scope_builder(
-            UiBuilder::new()
-                .max_rect(rest)
-                .layout(Layout::left_to_right(Align::Center)),
-            |ui| {
-                let mine = self.game.active == self.me;
-                let whose = if mine {
-                    "Your Turn".into()
-                } else {
-                    format!("{}'s Turn", self.game.players[self.game.active].name)
-                };
-                ui.label(
-                    egui::RichText::new(whose)
-                        .strong()
-                        .size(17.0)
-                        .color(if mine { ACCENT } else { TEXT }),
-                );
-                let limit = match LIMITS[self.game.rules.limit] {
-                    "Off" => String::new(),
-                    limit => format!(" of {limit}"),
-                };
-                let when = format!(
-                    "Turn {}{limit}, {}",
-                    self.game.turn, STEPS[self.game.step].1
-                );
-                ui.label(egui::RichText::new(when).color(DIM));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    let free = self.game.zone(Zone::Stack, 0).is_empty();
-                    let now = PHASES
-                        .iter()
-                        .rposition(|(_, step)| *step <= self.game.step)
-                        .unwrap_or(0);
-                    for (i, (name, step)) in PHASES.into_iter().enumerate().rev() {
-                        let text = egui::RichText::new(name).size(13.0).color(if i == now {
-                            INK
-                        } else if i < now {
-                            DIM
-                        } else {
-                            TEXT
-                        });
-                        let button = egui::Button::new(text)
-                            .fill(if i == now {
-                                ACCENT
-                            } else {
-                                Color32::TRANSPARENT
-                            })
-                            .frame(i == now);
-                        if ui
-                            .add_enabled(i == now || i > now && free, button)
-                            .clicked()
-                            && i > now
-                        {
-                            self.game.advance_to(step);
-                        }
-                    }
-                });
-            },
-        );
+        self.plate(ui, strip, middle, FACE, self.me);
+    }
+
+    /// An icon for each step, which goes there when it is clicked.
+    fn step_buttons(&mut self, ui: &mut Ui, rect: Rect) {
+        let now = self.game.step;
+        let free = self.game.zone(Zone::Stack, 0).is_empty();
+        let each = ((rect.width() - 8.0) / STEPS.len() as f32).min(40.0);
+        let left = rect.right() - 8.0 - each * STEPS.len() as f32;
+        for (i, (_, name)) in STEPS.iter().enumerate() {
+            let spot = Rect::from_center_size(
+                pos2(left + each * (i as f32 + 0.5), rect.center().y),
+                vec2(each - 2.0, 34.0),
+            );
+            let ready = i > now && free;
+            let sense = if ready {
+                Sense::click()
+            } else {
+                Sense::hover()
+            };
+            let response = ui.interact(spot, Id::unique(("step", i)), sense);
+            let (fill, tint) = if i == now {
+                (ACCENT, INK)
+            } else if ready && response.hovered() {
+                (MAT, TEXT)
+            } else {
+                (Color32::TRANSPARENT, if ready { TEXT } else { LINE })
+            };
+            ui.painter().rect_filled(spot, 6.0, fill);
+            let icon = Rect::from_center_size(spot.center(), Vec2::splat((each - 6.0).min(24.0)));
+            let all = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+            if let Some(texture) = self.step_icons.get(i) {
+                ui.painter().image(texture.id(), icon, all, tint);
+            }
+            let name = if *name == "Begin" {
+                "Begin Combat"
+            } else {
+                name
+            };
+            if response.on_hover_text(name).clicked() {
+                self.game.advance_to(i);
+            }
+        }
     }
 
     /// The tools, and the two buttons that move the game on.

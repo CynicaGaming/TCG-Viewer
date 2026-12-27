@@ -103,7 +103,7 @@ pub fn load_symbols(ctx: &Context, folder: &Path) {
     }
 }
 
-fn draw_svg(svg: &[u8], pixels: u32) -> Option<ColorImage> {
+pub fn draw_svg(svg: &[u8], pixels: u32) -> Option<ColorImage> {
     use resvg::{tiny_skia, usvg};
     let tree =
         usvg::Tree::from_data(svg, &usvg::Options::default(), &usvg::Resolvers::default()).ok()?;
