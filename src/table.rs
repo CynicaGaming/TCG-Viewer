@@ -848,6 +848,47 @@ impl App {
                 self.game.draw(player);
             }
             self.library_menu(&response, player);
+            if cards.len() > 1 {
+                self.riffle(ui, spot, player);
+            }
+        }
+    }
+
+    /// Splits a library that was just shuffled into halves, which fall back together, twice.
+    fn riffle(&mut self, ui: &Ui, spot: Rect, player: usize) {
+        const CARDS: usize = 12;
+        let now = ui.input(|i| i.time);
+        let count = self.game.players[player].shuffles;
+        let (shown, start) = &mut self.shuffled[player];
+        // Undo takes a shuffle back, which isn't one to show.
+        if count > *shown {
+            *start = now;
+        }
+        *shown = count;
+        let length = f64::from(self.settings.seconds()) * 6.0;
+        let done = (now - *start) / length;
+        if count == 0 || length == 0.0 || done >= 1.0 {
+            return;
+        }
+        ui.ctx().request_repaint();
+        let half = (done * 2.0).fract() as f32;
+        // Both halves stay on the screen, also for a library at its edge.
+        let apart = spot.width() * 0.36;
+        let inward = (apart * 1.4 - (spot.left() - ui.max_rect().left())).max(0.0);
+        for i in 0..CARDS {
+            let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+            // Out together, then back one after the other.
+            let out = (half / 0.3).min(1.0);
+            let back = ((half - 0.4) * 2.6 - i as f32 * 0.05).clamp(0.0, 1.0);
+            let away = (out - back).clamp(0.0, 1.0);
+            let away = away * away * (3.0 - 2.0 * away);
+            let place = vec2(side * apart + inward, -spot.height() * 0.06) * away;
+            let lift = vec2(0.0, -(i as f32) * 0.6);
+            self.printer.paint_back(
+                ui.painter(),
+                spot.translate(place + lift),
+                side * 0.16 * away,
+            );
         }
     }
 

@@ -153,6 +153,8 @@ struct App {
     last_places: Vec<(usize, Rect)>,
     plates: Vec<(usize, Rect)>,
     last_plates: Vec<(usize, Rect)>,
+    /// For each player, how many shuffles were shown and when the last one began.
+    shuffled: [(u32, f64); 4],
     /// One for each step of a turn.
     step_icons: Vec<egui::TextureHandle>,
     /// The last roll, and when it was made.
@@ -359,6 +361,7 @@ impl App {
             last_places: Vec::new(),
             plates: Vec::new(),
             last_plates: Vec::new(),
+            shuffled: Default::default(),
             step_icons: icons::load(ctx),
             notice: None,
             history: Vec::new(),

@@ -371,6 +371,7 @@ impl App {
         self.game = Game::new(&decks);
         self.game.players[0].name = self.my_name();
         self.game.apply(rules);
+        self.shuffled = Default::default();
         self.history.clear();
         self.sit(if self.local.is_some() {
             self.game.active

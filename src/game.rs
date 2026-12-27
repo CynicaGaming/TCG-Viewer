@@ -193,6 +193,8 @@ pub struct Player {
     // shortcut: one total per opponent, split it per commander when partner decks are supported
     pub commander_damage: Vec<i32>,
     pub drew_from_empty: bool,
+    /// How often their library was shuffled, so the table can show each time.
+    pub shuffles: u32,
 }
 
 /// Rule 500.1 and the step rules 501-514, in turn order.
@@ -268,6 +270,7 @@ impl Game {
             experience: 0,
             commander_damage: vec![0; player_count],
             drew_from_empty: false,
+            shuffles: 0,
         };
         let mut game = Self {
             cards,
@@ -625,6 +628,7 @@ impl Game {
             .into_iter()
             .partition(|c| c.zone == Zone::Library && c.owner == player);
         fastrand::shuffle(&mut library);
+        self.players[player].shuffles += 1;
         self.cards = rest;
         self.cards.append(&mut library);
     }
