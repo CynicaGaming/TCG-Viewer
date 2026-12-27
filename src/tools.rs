@@ -31,9 +31,10 @@ pub struct Aim {
     pub held: bool,
 }
 
-const MOVES: [(&str, Zone); 6] = [
+const MOVES: [(&str, Zone); 7] = [
     ("Hand", Zone::Hand),
     ("Battlefield", Zone::Battlefield),
+    ("Stack", Zone::Stack),
     ("Graveyard", Zone::Graveyard),
     ("Exile", Zone::Exile),
     ("Command Zone", Zone::Command),
@@ -148,9 +149,16 @@ impl App {
             ui.separator();
             // Only a player's commander is shown there.
             let leads = ids.iter().all(|&id| self.game.card_mut(id).commander);
+            // Lands don't go on the stack, and a token would be gone.
+            let casts = ids.iter().all(|&id| !self.game.card_mut(id).stacks());
+            let offered = |zone| match zone {
+                Zone::Command => leads,
+                Zone::Stack => casts,
+                _ => true,
+            };
             for (label, zone) in MOVES
                 .into_iter()
-                .filter(|(_, zone)| *zone != card.zone && (leads || *zone != Zone::Command))
+                .filter(|(_, zone)| *zone != card.zone && offered(*zone))
             {
                 if item(ui, &format!("To {label}")) {
                     self.move_all(&ids, zone);
@@ -662,7 +670,7 @@ impl App {
         if ctx.egui_wants_keyboard_input() {
             return;
         }
-        let [go_on, draw, untap, token] = self.settings.keys;
+        let [next, draw, untap, token] = self.settings.keys;
         // These look at the modifiers when the key went down, so a quick tap is not missed.
         let pressed = |key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Z)) {
@@ -681,8 +689,8 @@ impl App {
         if pressed(token) {
             self.tokens = Some(String::new());
         }
-        if pressed(go_on) {
-            self.go_on();
+        if pressed(next) {
+            self.game.next_step();
         }
     }
 }

@@ -248,7 +248,7 @@ impl App {
                 card.zone == Zone::Battlefield && zone == Zone::Battlefield && card.attaches()
             }) {
                 Some(host) => self.game.attach(id, host),
-                // Playing it makes spells use the stack and commanders pay their tax.
+                // Playing it shows spells to everyone and counts what a commander costs.
                 None if zone == Zone::Battlefield
                     && matches!(card.zone, Zone::Hand | Zone::Command) =>
                 {
@@ -971,7 +971,6 @@ impl App {
     /// An icon for each step, which goes there when it is clicked.
     fn step_buttons(&mut self, ui: &mut Ui, rect: Rect) {
         let now = self.game.step;
-        let free = self.game.zone(Zone::Stack, 0).is_empty();
         let each = ((rect.width() - 8.0) / STEPS.len() as f32).min(40.0);
         let left = rect.right() - 8.0 - each * STEPS.len() as f32;
         for (i, (_, name)) in STEPS.iter().enumerate() {
@@ -979,7 +978,7 @@ impl App {
                 pos2(left + each * (i as f32 + 0.5), rect.center().y),
                 vec2(each - 2.0, 34.0),
             );
-            let ready = i > now && free;
+            let ready = i > now;
             let sense = if ready {
                 Sense::click()
             } else {
@@ -1019,12 +1018,10 @@ impl App {
         let buttons = buttons.shrink(8.0);
         let (first, second) = buttons.split_top_bottom_at_y(buttons.top() + 44.0);
         let step = self.game.step;
-        let top = self.game.zone(Zone::Stack, 0).pop();
-        let label = match (&top, STEPS.get(step + 1)) {
-            (Some(card), _) => format!("Resolve {}", card.face().name),
-            (None, Some((_, "Begin"))) => "Go To Combat".into(),
-            (None, Some((_, next))) => format!("Go To {next}"),
-            (None, None) => "Next Turn".into(),
+        let label = match STEPS.get(step + 1) {
+            Some((_, "Begin")) => "Go To Combat".into(),
+            Some((_, next)) => format!("Go To {next}"),
+            None => "Next Turn".into(),
         };
         let main = egui::Button::new(egui::RichText::new(label).size(16.0).strong().color(INK))
             .fill(ACCENT)
@@ -1034,28 +1031,11 @@ impl App {
             .on_hover_text(self.settings.keys[0].name())
             .clicked()
         {
-            self.go_on();
+            self.game.next_step();
         }
         let end = egui::Button::new(egui::RichText::new("End Turn").color(TEXT)).fill(MAT);
-        let response = ui
-            .add_enabled_ui(top.is_none(), |ui| {
-                ui.put(second.with_min_y(second.top() + 5.0), end)
-            })
-            .inner;
-        if response
-            .on_disabled_hover_text("Resolve the stack first")
-            .clicked()
-        {
+        if ui.put(second.with_min_y(second.top() + 5.0), end).clicked() {
             self.game.advance_to(0);
-        }
-    }
-
-    /// Resolves the top of the stack, or goes to the next step.
-    pub fn go_on(&mut self) {
-        if self.game.zone(Zone::Stack, 0).is_empty() {
-            self.game.next_step();
-        } else {
-            self.game.resolve_top();
         }
     }
 
@@ -1104,7 +1084,8 @@ impl App {
         });
     }
 
-    /// Spells waiting to resolve, over the right of the battlefield. The next one is in front.
+    /// Spells everyone should see, over the right of the battlefield, the latest in front. They
+    /// stay until a player moves them, which a double-click does too.
     fn stack(&mut self, ui: &mut Ui, area: Rect, middle: f32) {
         let stack = self.game.zone(Zone::Stack, 0);
         if stack.is_empty() {
@@ -1138,16 +1119,11 @@ impl App {
             TEXT,
         );
         for (i, card) in stack.iter().enumerate() {
-            if self
-                .card(
-                    ui,
-                    Rect::from_min_size(min + vec2(0.0, i as f32 * step), size),
-                    card,
-                    false,
-                )
-                .clicked()
-            {
-                self.aim_at(Target::Card(card.id));
+            let place = Rect::from_min_size(min + vec2(0.0, i as f32 * step), size);
+            let response = self.card(ui, place, card, false);
+            let aimed = response.clicked() && self.aim_at(Target::Card(card.id));
+            if !aimed && self.plays(&response) {
+                self.game.finish(card.id);
             }
         }
     }

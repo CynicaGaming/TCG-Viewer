@@ -116,6 +116,10 @@ impl Card {
         self.face().kind()
     }
 
+    pub fn is_spell(&self) -> bool {
+        matches!(self.kind(), Kind::Instant | Kind::Sorcery)
+    }
+
     /// Whether it can be in a stack with others on the battlefield.
     pub fn stacks(&self) -> bool {
         self.kind() == Kind::Land || self.token
@@ -349,7 +353,7 @@ impl Game {
         let from = card.zone;
         // shortcut: 400.4a blocks these even face down, lift it when manifest is supported
         let blocked = match to {
-            Zone::Battlefield => matches!(card.kind(), Kind::Instant | Kind::Sorcery),
+            Zone::Battlefield => card.is_spell(),
             Zone::Stack => card.kind() == Kind::Land, // 305.9
             _ => false,
         };
@@ -605,29 +609,38 @@ impl Game {
         self.cards.insert(0, card);
     }
 
-    /// Lands go straight to the battlefield (305.1), everything else is cast (601.2a).
+    /// Plays a card. Instants and sorceries wait on the stack for everyone to see, and anything
+    /// else goes right to the battlefield.
     pub fn play(&mut self, id: usize) {
         let card = self.card_mut(id);
         let (owner, land) = (card.owner, card.kind() == Kind::Land);
-        self.move_card(
-            id,
-            if land { Zone::Battlefield } else { Zone::Stack },
+        let to = if card.is_spell() {
+            Zone::Stack
+        } else {
+            Zone::Battlefield
+        };
+        if card.zone == Zone::Command && to == Zone::Battlefield {
+            card.casts += 1; // 903.8
+        }
+        let info = Arc::clone(&card.info);
+        self.relocate(id, to, owner);
+        self.record(
             owner,
+            if land { "plays {}" } else { "casts {}" },
+            Some(info),
         );
     }
 
-    /// Resolves the top of the stack (608).
-    pub fn resolve_top(&mut self) {
-        if let Some(card) = self.zone(Zone::Stack, 0).last() {
-            let spell = matches!(card.kind(), Kind::Instant | Kind::Sorcery);
-            let to = if spell {
-                Zone::Graveyard
-            } else {
-                Zone::Battlefield
-            };
-            self.relocate(card.id, to, card.controller);
-            self.record(card.controller, "resolves {}", Some(Arc::clone(&card.info)));
-        }
+    /// Puts a card from the stack where it goes when it is done.
+    pub fn finish(&mut self, id: usize) {
+        let card = self.card_mut(id).clone();
+        let to = if card.is_spell() {
+            Zone::Graveyard
+        } else {
+            Zone::Battlefield
+        };
+        self.relocate(id, to, card.controller);
+        self.record(card.controller, "resolves {}", Some(card.info));
     }
 
     pub fn draw(&mut self, player: usize) {
@@ -649,18 +662,18 @@ impl Game {
         self.cards.append(&mut library);
     }
 
-    /// Goes on to a later step of this turn, or to the next turn for step 0, doing everything on
-    /// the way. Stops early if something is on the stack.
+    /// Goes to a step, through every one on the way.
     pub fn advance_to(&mut self, step: usize) {
-        while self.next_step() && self.step != step {}
+        loop {
+            self.next_step();
+            if self.step == step {
+                return;
+            }
+        }
     }
 
-    /// Moves to the next step and does its turn-based actions (703.4).
-    /// Refuses while something is on the stack (500.2).
-    pub fn next_step(&mut self) -> bool {
-        if self.cards.iter().any(|c| c.zone == Zone::Stack) {
-            return false;
-        }
+    /// Goes to the next step, untapping and drawing when a turn begins.
+    pub fn next_step(&mut self) {
         let phase = STEPS[self.step].0;
         self.step = (self.step + 1) % STEPS.len();
         if STEPS[self.step].0 != phase {
@@ -681,7 +694,6 @@ impl Game {
         if self.rules.draw && self.step == DRAW && (self.turn > 1 || self.players.len() > 2) {
             self.draw(self.active);
         }
-        true
     }
 
     /// Why a player has lost, if they have (704.5a-c, 704.6c).
@@ -758,7 +770,7 @@ mod tests {
     }
 
     #[test]
-    fn stack_resolves_last_in_first_out_and_blocks_the_turn() {
+    fn only_spells_wait_on_the_stack_and_nothing_waits_for_them() {
         let mut game = new_game(2, false);
         let (creature, instant) = (
             find(&game, Kind::Creature, 0),
@@ -766,15 +778,18 @@ mod tests {
         );
         game.play(creature);
         game.play(instant);
-        assert!(!game.next_step());
-        game.resolve_top();
-        assert_eq!(game.card_mut(instant).zone, Zone::Graveyard);
-        assert_eq!(game.card_mut(creature).zone, Zone::Stack);
-        game.resolve_top();
         assert_eq!(game.card_mut(creature).zone, Zone::Battlefield);
-        assert!(game.next_step());
+        assert_eq!(game.card_mut(instant).zone, Zone::Stack);
+        game.next_step();
+        assert_eq!(game.step, 1);
+        game.finish(instant);
+        assert_eq!(game.card_mut(instant).zone, Zone::Graveyard);
         game.move_card(instant, Zone::Battlefield, 1);
         assert_eq!(game.card_mut(instant).zone, Zone::Graveyard);
+        // A player can still put anything there for others to answer.
+        game.move_card(creature, Zone::Stack, 0);
+        game.finish(creature);
+        assert_eq!(game.card_mut(creature).zone, Zone::Battlefield);
     }
 
     #[test]
@@ -837,9 +852,9 @@ mod tests {
             find(&game, Kind::Creature, 0),
         );
         game.move_card(host, Zone::Battlefield, 1);
-        game.play(aura);
+        game.move_card(aura, Zone::Stack, 0);
         game.attach(aura, host);
-        game.resolve_top();
+        game.finish(aura);
         assert_eq!(game.card_mut(aura).attached, Some(host));
         let before = game.clone();
         game.add_counters(aura, "Charge", 1);
@@ -869,7 +884,6 @@ mod tests {
         assert!(game.log.is_empty());
         let king = game.zone(Zone::Command, 0)[0].id;
         game.play(king);
-        game.resolve_top();
         game.draw(0);
         let secret = game.zone(Zone::Hand, 0)[0].id;
         game.move_to_bottom(secret);
@@ -882,18 +896,17 @@ mod tests {
             lines,
             [
                 ("casts {}", true),
-                ("resolves {}", true),
                 ("draws a card", false),
                 ("puts a card into library", false)
             ]
         );
         // A card that stays where it is isn't news.
         game.move_card(king, Zone::Battlefield, 0);
-        assert_eq!(game.log.len(), 4);
+        assert_eq!(game.log.len(), 3);
     }
 
     #[test]
-    fn advancing_goes_through_every_step_until_the_stack_stops_it() {
+    fn advancing_goes_through_every_step() {
         let mut game = new_game(3, false);
         let (first, hand) = (game.active, 7);
         game.advance_to(3);
@@ -903,10 +916,6 @@ mod tests {
         );
         game.advance_to(0);
         assert_eq!((game.step, game.turn, game.active), (0, 2, (first + 1) % 3));
-        let spell = find(&game, Kind::Instant, 0);
-        game.play(spell);
-        game.advance_to(3);
-        assert_eq!(game.step, 0);
     }
 
     #[test]
@@ -918,7 +927,7 @@ mod tests {
         game.move_card(land, Zone::Battlefield, 2);
         game.card_mut(land).tapped = true;
         let hand = game.zone(Zone::Hand, 2).len();
-        (0..STEPS.len()).for_each(|_| assert!(game.next_step()));
+        (0..STEPS.len()).for_each(|_| game.next_step());
         assert_eq!((game.active, game.turn, game.step), (2, 2, 0));
         assert!(!game.card_mut(land).tapped);
         game.next_step();
@@ -1030,7 +1039,6 @@ mod tests {
         for casts in 1..=2 {
             game.play(king);
             assert_eq!(game.card_mut(king).casts, casts);
-            game.resolve_top();
             game.move_card(king, Zone::Command, 0);
         }
         game.move_card(king, Zone::Hand, 0);

@@ -61,12 +61,7 @@ const SPEEDS: &[&str] = &["Off", "Fast", "Normal", "Slow"];
 const SIZES: &[&str] = &["Small", "Medium", "Large"];
 const CLICKS: &[&str] = &["Double-Click", "Single-Click"];
 const SCALES: &[&str] = &["80%", "90%", "100%", "110%", "125%", "150%"];
-const KEYS: [&str; 4] = [
-    "Resolve Or Next Step",
-    "Draw A Card",
-    "Untap All",
-    "Create Token",
-];
+const KEYS: [&str; 4] = ["Next Step", "Draw A Card", "Untap All", "Create Token"];
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Settings {
@@ -149,6 +144,12 @@ impl Settings {
         let mut settings = Self::default();
         for (name, value) in text.lines().filter_map(|line| line.split_once('=')) {
             let (name, value) = (name.trim(), value.trim());
+            // Its name up to version 0.22.0.
+            let name = if name == "Resolve Or Next Step" {
+                "Next Step"
+            } else {
+                name
+            };
             for (own, labels, chosen) in settings.choices() {
                 if let Some(i) = labels
                     .iter()
@@ -655,6 +656,13 @@ mod tests {
         let text = settings.to_text();
         assert_eq!(Settings::parse(&text), settings);
         assert!(text.starts_with("[Cards]\nCard Style = Legacy\n"));
+    }
+
+    #[test]
+    fn a_key_chosen_under_its_old_name_is_kept() {
+        let settings = Settings::parse("Resolve Or Next Step = N");
+        assert_eq!(settings.keys[0], Key::N);
+        assert!(settings.to_text().contains("Next Step = N"));
     }
 
     #[test]

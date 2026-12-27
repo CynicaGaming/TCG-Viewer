@@ -22,10 +22,10 @@ click **Download Update**, then **Restart To Update**.
 
 | Do this | To |
 |---|---|
-| Double-click a card in hand, or drag it to the battlefield | play a land, or cast anything else |
+| Double-click a card in hand, or drag it to the battlefield | play it; instants and sorceries show on the stack, over the battlefield |
 | Double-click your commander, in the circle at the bottom | cast it; the tax shows on it, and it is dark while it is away |
 | Drop your commander on its circle | put it back in the command zone |
-| **Resolve** | resolve the top of the stack |
+| Double-click a card on the stack, or drag it away | be done with it: a spell goes to the graveyard, anything else to the battlefield |
 | Click a permanent | tap or untap it |
 | Drag any card | move it to another zone, or to another player's side |
 | Shift-click, or drag a box around cards | select several, then tap, drag or right-click them together |
@@ -42,8 +42,7 @@ click **Download Update**, then **Restart To Update**.
 | The gold button, the icon of a later step, or **End Turn** | move the turn on; untapping and drawing are automatic |
 | The menu at the top left | build decks, go to the main menu, change settings, hide the game log |
 
-Keys, which can be changed in **Settings** except the last two: **Space** resolves or goes to the next
-step, **D** draws, **U** untaps all, **T** opens tokens, **Esc** cancels, **Ctrl+Z** takes back the last 200 actions one at a time.
+Keys, which can be changed in **Settings** except the last two: **Space** goes to the next step, **D** draws, **U** untaps all, **T** opens tokens, **Esc** cancels, **Ctrl+Z** takes back the last 200 actions one at a time.
 
 The app opens on the main menu. A game left for the menu or the deck builder is kept until you close
 the app or start another.
