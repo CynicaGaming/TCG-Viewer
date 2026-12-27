@@ -4,7 +4,6 @@ uniform sampler2D relief;
 uniform sampler2D traits;
 uniform sampler2D grain; // random numbers
 uniform vec4 view;       // the part of the picture on the screen: corner and size
-uniform vec2 pointer;    // where it is on the picture
 uniform vec2 gaze;       // how far the view leans after the pointer, -1 to 1
 uniform float time;
 uniform int scene;       // in the order of SCENES
@@ -243,13 +242,6 @@ void main() {
         float dust = motes(p, 7.0, vec2(0.16, -0.06), 0.0016, 0.32, unused);
         shine += vec3(1.0, 0.92, 0.62) * dust * 0.42 * smoothstep(0.35, 0.85, edge) * cloud;
     }
-
-    // A soft lamp at the pointer brings out the ground under it.
-    vec3 lamp = vec3((pointer - uv) * WIDE, 0.10);
-    float strength = 0.020 / (0.028 + dot(lamp, lamp));
-    lamp = normalize(lamp);
-    color += color * vec3(1.0, 0.86, 0.66) * max(dot(face, lamp), 0.0) * strength * 0.9;
-    shine += vec3(1.0, 0.86, 0.66) * strength * smooth_ * 0.20 * pow(max(dot(face, normalize(lamp + vec3(0.0, 0.0, 1.0))), 0.0), tight);
 
     color += shine;
     color = mix(color, 0.72 + 0.28 * tanh((color - 0.72) / 0.28), step(0.72, color)); // no hard white

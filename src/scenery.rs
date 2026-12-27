@@ -127,7 +127,6 @@ impl Scenery {
             }
         }
         let (scene, gaze, time) = (self.scene, self.gaze, self.time);
-        let pointer = pointer.unwrap_or(pos2(-9.0, -9.0)).to_vec2();
         let textures = self.textures.each_ref().map(TextureHandle::id);
         let draw = move |_: egui::PaintCallbackInfo, painter: &Painter| {
             if let Some(made) = PROGRAM.get_or_init(|| make(painter.gl()).ok()) {
@@ -136,7 +135,6 @@ impl Scenery {
                         "view",
                         vec![view.min.x, view.min.y, view.width(), view.height()],
                     ),
-                    ("pointer", vec![pointer.x, pointer.y]),
                     ("gaze", vec![gaze.x, gaze.y]),
                     ("time", vec![time]),
                 ];
