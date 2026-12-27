@@ -8,11 +8,12 @@ use eframe::egui::{
 };
 
 use crate::{
-    ACCENT, App, CARD_RATIO, DIM, INK, LINE, LOST, MAT, TEXT, View,
+    ACCENT, App, Board, CARD_RATIO, DIM, INK, LINE, LOST, MAT, TEXT, View,
     cards::Kind,
     game::{Card, Pile, STEPS, Target, Zone},
     line,
     lobby::LIMITS,
+    scenery,
     tools::{Browse, badge},
 };
 
@@ -179,16 +180,22 @@ impl App {
     }
 
     /// The table, filling the space.
-    pub fn surface(&self, ui: &Ui, area: Rect) {
-        let Some(board) = &self.board else {
-            return;
+    pub fn surface(&mut self, ui: &Ui, area: Rect) {
+        let size = match &self.board {
+            Some(Board::Stone(stone)) => stone.resolution_vec2(),
+            _ => scenery::SIZE,
         };
-        let size = board.resolution_vec2();
         let mut shown = area.size() / (size * (area.width() / size.x).max(area.height() / size.y));
         // Ground can be squeezed a little, which keeps the scenery at the sides in view.
         shown.x = (shown.x / 0.76).min(1.0);
-        let uv = Rect::from_center_size(pos2(0.5, 0.5), shown);
-        ui.painter().image(board.id(), area, uv, Color32::WHITE);
+        let view = Rect::from_center_size(pos2(0.5, 0.5), shown);
+        match &mut self.board {
+            Some(Board::Stone(stone)) => {
+                _ = ui.painter().image(stone.id(), area, view, Color32::WHITE)
+            }
+            Some(Board::Land(land)) => land.paint(ui, area, view, self.settings.moving),
+            None => {}
+        }
     }
 
     fn menu(&mut self, ui: &mut Ui) {

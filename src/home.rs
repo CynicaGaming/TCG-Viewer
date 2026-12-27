@@ -57,7 +57,7 @@ impl App {
     }
 
     /// The stone, dimmed to sit behind a menu.
-    pub fn backdrop(&self, ui: &Ui, area: Rect) {
+    pub fn backdrop(&mut self, ui: &Ui, area: Rect) {
         self.surface(ui, area);
         // Darker behind the words, so they stand out from the stone.
         let (dark, light) = (

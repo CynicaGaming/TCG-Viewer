@@ -29,6 +29,7 @@ const LAYOUT: [(&str, &[&str]); 6] = [
         "Table",
         &[
             "Scenery",
+            "Moving Scenery",
             "Stone",
             "Animations",
             "Raised Card Size",
@@ -73,6 +74,8 @@ pub struct Settings {
     pub back: usize,
     /// The land around the table, instead of plain stone.
     pub scene: usize,
+    /// Whether it moves.
+    pub moving: bool,
     pub stone: usize,
     pub speed: usize,
     pub raised: usize,
@@ -97,6 +100,7 @@ impl Default for Settings {
             reminders: true,
             back: 0,
             scene: 0,
+            moving: true,
             stone: 0,
             speed: 2,
             raised: 1,
@@ -132,10 +136,11 @@ impl Settings {
         ]
     }
 
-    fn switches(&mut self) -> [(&'static str, &mut bool); 8] {
+    fn switches(&mut self) -> [(&'static str, &mut bool); 9] {
         [
             ("Flavor Text", &mut self.flavor),
             ("Reminder Text", &mut self.reminders),
+            ("Moving Scenery", &mut self.moving),
             ("Stack Lands And Tokens", &mut self.stack),
             ("Game Log", &mut self.log),
             ("Untap Automatically", &mut self.rules.untap),
@@ -513,6 +518,7 @@ impl App {
             }
             Section::Table => {
                 pick(ui, "Scenery", SCENES, &mut s.scene);
+                switch(ui, "Moving Scenery", &mut s.moving);
                 pick(ui, "Stone", STONES, &mut s.stone);
                 pick(ui, "Animations", SPEEDS, &mut s.speed);
                 pick(ui, "Raised Card Size", SIZES, &mut s.raised);
@@ -632,7 +638,8 @@ impl App {
                     (usual.style, usual.flavor, usual.reminders, usual.back)
             }
             Section::Table => {
-                (s.scene, s.stone, s.speed) = (usual.scene, usual.stone, usual.speed);
+                (s.scene, s.moving) = (usual.scene, usual.moving);
+                (s.stone, s.speed) = (usual.stone, usual.speed);
                 (s.raised, s.stack, s.log) = (usual.raised, usual.stack, usual.log);
             }
             Section::Game => (s.name, s.click) = (usual.name, usual.click),

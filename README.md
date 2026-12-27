@@ -112,6 +112,7 @@ The app only looks for releases of this repository, and needs it to be public.
 - `src/settings.rs`: the settings, their file and their page
 - `src/lobby.rs`: hosting, joining, local games for testing and the rules a host sets; nothing is sent over a network yet
 - `src/table.rs`: the table
+- `src/scenery.rs`, `src/scenery.glsl`: light and move the lands around the table
 - `src/icons.rs`: the icons for the steps of a turn
 - `src/tools.rs`: the menus, tokens, arrows, dice and undo
 - `src/builder.rs`: the deck builder screen
@@ -123,7 +124,7 @@ The app only looks for releases of this repository, and needs it to be public.
 - `src/images.rs`: loads card images in the background
 - `src/keywords.rs`: loads the keyword list; `keywords::find("Flying")` returns one entry
 - `data/board.jpg`: the stone table, drawn by `tools/make_board.py`
-- `data/scenes/`: the lands around the table, drawn by `tools/make_scenes.py`
+- `data/scenes/`: the lands around the table with their relief and roughness, drawn by `tools/make_scenes.py`
 - `data/keywords.tsv`: 331 keywords with descriptions; also opens in Excel
 - `data/fonts/`: Alegreya, the cards' font, adapted by `tools/make_fonts.py`, under the SIL Open Font License
 - `.github/workflows/release.yml`: builds and publishes a release
