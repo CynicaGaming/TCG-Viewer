@@ -53,8 +53,10 @@ pub struct Card {
     pub zone: Zone,
     pub tapped: bool,
     pub face_down: bool,
-    /// Kinds of counters and how many. Loyalty and defense are counters too (306.5b, 310.4c).
-    pub counters: Vec<(String, i32)>,
+    /// Power and toughness, or loyalty or defense in the first, where a player set them.
+    pub numbers: [Option<i32>; 2],
+    /// How many counters of each of the `COLORS`. What they mean is up to the players.
+    pub counters: [i32; COLORS.len()],
     /// Anything the players want to remember about it.
     pub note: String,
     pub token: bool,
@@ -82,9 +84,9 @@ pub enum Target {
     Player(usize),
 }
 
-/// Counters offered by name. Any other name works too.
-pub const COUNTERS: [&str; 7] = [
-    "+1/+1", "-1/-1", "Loyalty", "Defense", "Charge", "Stun", "Shield",
+/// The colors counters come in.
+pub const COLORS: [&str; 8] = [
+    "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "White", "Black",
 ];
 
 impl Card {
@@ -100,7 +102,8 @@ impl Card {
             zone: Zone::Library,
             tapped: false,
             face_down: false,
-            counters: Vec::new(),
+            numbers: [None; 2],
+            counters: [0; COLORS.len()],
             note: String::new(),
             token: false,
             attached: None,
@@ -130,28 +133,41 @@ impl Card {
         matches!(self.kind(), Kind::Land | Kind::Artifact | Kind::Enchantment)
     }
 
-    pub fn count(&self, kind: &str) -> i32 {
-        self.counters
-            .iter()
-            .find(|(name, _)| name == kind)
-            .map_or(0, |(_, n)| *n)
+    /// What its numbers are called.
+    pub fn number_names(&self) -> &'static [&'static str] {
+        match self.kind() {
+            Kind::Planeswalker => &["Loyalty"],
+            Kind::Battle => &["Defense"],
+            _ => &["Power", "Toughness"],
+        }
     }
 
-    /// Power and toughness with its counters, or loyalty or defense, when counters change what is
-    /// printed. None if the printed numbers are right.
-    pub fn stats(&self) -> Option<String> {
-        let printed = &self.face().stats;
-        if self.zone == Zone::Battlefield && !printed.is_empty() && !printed.contains('/') {
-            return Some((self.count("Loyalty") + self.count("Defense")).to_string());
+    fn printed(&self, i: usize) -> &str {
+        if self.face_down {
+            return "";
         }
-        let change = self.count("+1/+1") - self.count("-1/-1");
-        let (power, toughness) = printed.split_once('/')?;
-        let with = |stat: &str| {
-            stat.parse().map_or(format!("{stat}{change:+}"), |n: i32| {
-                (n + change).to_string()
-            })
-        };
-        (change != 0).then(|| format!("{}/{}", with(power), with(toughness)))
+        self.face().stats.split('/').nth(i).unwrap_or("")
+    }
+
+    /// Counts a "*" as 0.
+    pub fn number(&self, i: usize) -> i32 {
+        self.numbers[i].unwrap_or_else(|| self.printed(i).parse().unwrap_or(0))
+    }
+
+    pub fn set_number(&mut self, i: usize, to: i32) {
+        self.numbers[i] = (self.printed(i).parse() != Ok(to)).then_some(to);
+    }
+
+    /// Its numbers, once a player has changed what is printed.
+    pub fn stats(&self) -> Option<String> {
+        self.numbers.iter().any(Option::is_some).then(|| {
+            let shown = |i: usize| match self.numbers[i] {
+                None if !self.printed(i).is_empty() => self.printed(i).into(),
+                _ => self.number(i).to_string(),
+            };
+            let all: Vec<String> = (0..self.number_names().len()).map(shown).collect();
+            all.join("/")
+        })
     }
 
     pub fn attaches(&self) -> bool {
@@ -370,7 +386,8 @@ impl Game {
             // 400.7: a card that changes zones is a new object
             card.tapped = false;
             card.face_down = false;
-            card.counters.clear();
+            card.numbers = [None; 2];
+            card.counters = [0; COLORS.len()];
             card.note.clear();
             card.pile = Pile::Alike;
             if (from, to) != (Zone::Stack, Zone::Battlefield) {
@@ -394,16 +411,6 @@ impl Game {
             _ => card.owner, // 400.3
         };
         card.zone = to;
-        if to == Zone::Battlefield && from != to {
-            let kind = match card.kind() {
-                Kind::Planeswalker => "Loyalty",
-                Kind::Battle => "Defense",
-                _ => "",
-            };
-            if let (false, Ok(n)) = (kind.is_empty(), card.face().stats.parse()) {
-                card.counters.push((kind.into(), n));
-            }
-        }
         self.cards.push(card);
     }
 
@@ -423,19 +430,6 @@ impl Game {
         let card = self.card_mut(id).clone();
         self.create_token(&card.info, player);
         self.cards.last_mut().expect("just created").side = card.side;
-    }
-
-    pub fn add_counters(&mut self, id: usize, kind: &str, change: i32) {
-        let card = self.card_mut(id);
-        let n = card.count(kind) + change;
-        match card.counters.iter_mut().find(|(name, _)| name == kind) {
-            Some(counter) => counter.1 = n.max(0),
-            None if n > 0 => card.counters.push((kind.into(), n)),
-            None => {}
-        }
-        // Zero loyalty still shows, because the planeswalker is about to die.
-        card.counters
-            .retain(|(name, n)| *n > 0 || name == "Loyalty" || name == "Defense");
     }
 
     /// Attaches one permanent to another, wherever it was before. Refuses circles.
@@ -483,15 +477,19 @@ impl Game {
     /// together, its front card last, with tapped ones in a stack of their own.
     pub fn piles(&self, cards: Vec<Card>, alike: bool) -> Vec<Vec<Card>> {
         let key = |card: &Card| {
-            let plain = !card.face_down && card.counters.is_empty() && card.note.is_empty();
+            let plain = !card.face_down && card.note.is_empty();
             let host = self.cards.iter().any(|c| c.attached == Some(card.id));
             match card.pile {
                 _ if !card.stacks() || host => None,
                 Pile::Alike if alike && plain => {
                     // By id, because tokens of one name can have different numbers.
-                    Some((0, card.info.id.clone(), card.side, card.token))
+                    let own = (card.numbers, card.counters);
+                    Some((0, card.info.id.clone(), card.side, card.token, own))
                 }
-                Pile::Made(number) => Some((number, String::new(), 0, card.behind())),
+                Pile::Made(number) => {
+                    let any = ([None; 2], [0; COLORS.len()]);
+                    Some((number, String::new(), 0, card.behind(), any))
+                }
                 _ => None,
             }
         };
@@ -558,11 +556,9 @@ impl Game {
             && self.players == other.players
             && self.arrows == other.arrows
             && self.cards.len() == other.cards.len()
-            && self
-                .cards
-                .iter()
-                .zip(&other.cards)
-                .all(|(a, b)| card(a) == card(b) && a.counters == b.counters)
+            && self.cards.iter().zip(&other.cards).all(|(a, b)| {
+                card(a) == card(b) && (a.numbers, a.counters) == (b.numbers, b.counters)
+            })
     }
 
     /// The cards on top of a library, the top one first.
@@ -759,13 +755,14 @@ mod tests {
         let id = find(&game, Kind::Creature, 0);
         game.move_card(id, Zone::Battlefield, 1);
         game.card_mut(id).tapped = true;
-        game.add_counters(id, "+1/+1", 2);
+        game.card_mut(id).counters[0] = 2;
+        game.card_mut(id).set_number(0, 9);
         assert_eq!(game.card_mut(id).controller, 1);
         game.move_card(id, Zone::Graveyard, 1);
         let card = game.card_mut(id);
         assert_eq!(
-            (card.controller, card.tapped, card.counters.len()),
-            (0, false, 0)
+            (card.controller, card.tapped, card.counters[0], card.stats()),
+            (0, false, 0, None)
         );
     }
 
@@ -793,29 +790,30 @@ mod tests {
     }
 
     #[test]
-    fn counters_change_the_numbers_on_a_card() {
+    fn players_set_the_numbers_on_a_card() {
         let mut game = new_game(2, false);
         let id = find(&game, Kind::Creature, 0);
         let mut info = CardInfo::clone(&game.card_mut(id).info);
         info.faces[0].stats = "2/*".into();
-        game.card_mut(id).info = Arc::new(info);
-        assert_eq!(game.card_mut(id).stats(), None);
-        game.add_counters(id, "+1/+1", 3);
-        game.add_counters(id, "-1/-1", 1);
-        assert_eq!(game.card_mut(id).stats().unwrap(), "4/*+2");
-        game.add_counters(id, "-1/-1", -5);
-        assert_eq!(game.card_mut(id).counters, [("+1/+1".to_string(), 3)]);
+        let card = game.card_mut(id);
+        card.info = Arc::new(info);
+        assert_eq!((card.stats(), card.number(0), card.number(1)), (None, 2, 0));
+        card.set_number(0, 5);
+        assert_eq!(card.stats().unwrap(), "5/*");
+        card.set_number(1, -1);
+        assert_eq!(card.stats().unwrap(), "5/-1");
+        card.set_number(0, 2); // what is printed counts as unchanged
+        assert_eq!(card.stats().unwrap(), "2/-1");
     }
 
     #[test]
-    fn planeswalkers_enter_with_loyalty() {
-        let mut game = new_game(2, false);
+    fn planeswalkers_have_loyalty_instead() {
         let mut walker = sample("Jace", "Legendary Planeswalker — Jace", "U");
         walker.faces[0].stats = "3".into();
-        game.create_token(&Arc::new(walker), 0);
-        let id = game.cards.last().unwrap().id;
-        game.add_counters(id, "Loyalty", -4);
-        assert_eq!(game.card_mut(id).stats().unwrap(), "0");
+        let mut card = Card::new(0, &Arc::new(walker), 0);
+        assert_eq!((card.number_names(), card.number(0)), (&["Loyalty"][..], 3));
+        card.set_number(0, 0);
+        assert_eq!(card.stats().unwrap(), "0");
     }
 
     #[test]
@@ -857,7 +855,7 @@ mod tests {
         game.finish(aura);
         assert_eq!(game.card_mut(aura).attached, Some(host));
         let before = game.clone();
-        game.add_counters(aura, "Charge", 1);
+        game.card_mut(aura).counters[3] = 1;
         assert!(!before.same(&game) && before.same(&before.clone()));
     }
 
@@ -1000,7 +998,7 @@ mod tests {
         assert_eq!(sizes(&game, true), [4]);
         game.stack_cards(&lands[1..3], false);
         assert_eq!(sizes(&game, false), [1, 2, 1]);
-        game.add_counters(lands[3], "Charge", 1);
+        game.card_mut(lands[3]).counters[0] = 1;
         assert_eq!(sizes(&game, true), [1, 2, 1]);
         game.relocate(lands[1], Zone::Hand, 0);
         assert_eq!(game.card_mut(lands[1]).pile, Pile::Alike);
@@ -1025,11 +1023,21 @@ mod tests {
         };
         assert_eq!(sizes(&game), [3, 1]);
         let last = game.cards.len() - 1;
-        game.add_counters(last, "+1/+1", 1);
+        game.card_mut(last).counters[1] = 1;
         assert_eq!(sizes(&game), [2, 1, 1]);
+        // Ones that were changed alike stay together.
+        game.card_mut(last - 2).counters[1] = 1;
+        assert_eq!(sizes(&game), [1, 2, 1]);
+        game.card_mut(last).set_number(0, 4);
+        assert_eq!(sizes(&game), [1, 1, 1, 1]);
+        for id in [last, last - 2] {
+            game.card_mut(id).set_number(0, 1);
+            game.card_mut(id).counters[1] = 0;
+        }
+        assert_eq!(sizes(&game), [3, 1]);
         // The same card, but not a token, stays apart.
         game.card_mut(last - 2).token = false;
-        assert_eq!(sizes(&game), [1, 1, 1, 1]);
+        assert_eq!(sizes(&game), [2, 1, 1]);
     }
 
     #[test]

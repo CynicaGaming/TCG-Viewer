@@ -29,7 +29,7 @@ click **Download Update**, then **Restart To Update**.
 | Click a permanent | tap or untap it |
 | Drag any card | move it to another zone, or to another player's side |
 | Shift-click, or drag a box around cards | select several, then tap, drag or right-click them together |
-| Right-click a card | add counters or a note, copy it, create its tokens, attach it, turn it face down, send it somewhere |
+| Right-click a card | set its power and toughness, add counters in eight colors or a note, copy it, create its tokens, attach it, turn it face down, send it somewhere |
 | Drag with the right button from a card | point an arrow at a card or player; arrows clear when the phase changes |
 | Drop an Aura or Equipment on a permanent | attach it |
 | Drop a land or token on another | stack them; matching ones do it by themselves unless you turn that off in **Settings** |

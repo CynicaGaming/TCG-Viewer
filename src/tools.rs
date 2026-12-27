@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 use eframe::egui::{
     self, Align2, Color32, FontId, Id, Key, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense,
-    Stroke, Ui, emath::Rot2, epaint, pos2, vec2,
+    Stroke, Ui, emath::Rot2, epaint, vec2,
 };
 
 use crate::{
     ACCENT, App, CARD_RATIO, DIM, INK, TEXT,
     cards::{CardInfo, fold},
-    game::{COUNTERS, Card, Pile, Target, Zone},
+    game::{COLORS, Card, Pile, Target, Zone},
 };
 
 /// The window for looking through a zone.
@@ -41,6 +41,18 @@ const MOVES: [(&str, Zone); 7] = [
     ("Top Of Library", Zone::Library),
 ];
 
+/// In the order of `COLORS`.
+const PAINTS: [Color32; COLORS.len()] = [
+    Color32::from_rgb(200, 48, 44),
+    Color32::from_rgb(232, 128, 36),
+    Color32::from_rgb(240, 206, 60),
+    Color32::from_rgb(52, 148, 72),
+    Color32::from_rgb(48, 112, 204),
+    Color32::from_rgb(136, 72, 184),
+    Color32::from_rgb(240, 238, 230),
+    Color32::from_rgb(84, 80, 90),
+];
+
 /// A right-click menu that stays open while its counters are being clicked.
 fn menu(response: &Response, content: impl FnOnce(&mut Ui)) {
     Popup::context_menu(response)
@@ -57,16 +69,38 @@ fn item(ui: &mut Ui, label: &str) -> bool {
     clicked
 }
 
-fn steps(ui: &mut Ui, label: &str, value: i32) -> i32 {
+/// What a player did to a number.
+#[derive(Clone, Copy)]
+enum Change {
+    By(i32),
+    To(i32),
+}
+
+impl Change {
+    fn of(self, old: i32) -> i32 {
+        match self {
+            Self::By(n) => old.saturating_add(n),
+            Self::To(n) => n,
+        }
+    }
+}
+
+/// A number with buttons to change it by one, which can also be typed over.
+fn steps(ui: &mut Ui, value: i32, label: impl Into<egui::WidgetText>) -> Option<Change> {
     ui.horizontal(|ui| {
-        let less = i32::from(ui.button(" − ").clicked());
-        ui.add_sized(
-            [26.0, 18.0],
-            egui::Label::new(egui::RichText::new(value.to_string()).strong()),
-        );
-        let more = i32::from(ui.button(" + ").clicked());
+        let less = ui.button(" − ").clicked();
+        let mut typed = value;
+        let field = egui::DragValue::new(&mut typed)
+            .range(-999..=9999)
+            .speed(0.1);
+        ui.add_sized([38.0, 18.0], field);
+        let more = ui.button(" + ").clicked();
         ui.label(label);
-        more - less
+        match (less, more) {
+            (true, _) => Some(Change::By(-1)),
+            (_, true) => Some(Change::By(1)),
+            _ => (typed != value).then_some(Change::To(typed)),
+        }
     })
     .inner
 }
@@ -92,7 +126,7 @@ impl App {
                 if item(ui, if card.tapped { "Untap" } else { "Tap" }) {
                     self.tap(&ids, !card.tapped);
                 }
-                self.counter_menu(ui, card, &ids);
+                self.number_menu(ui, card, &ids);
                 self.stack_menu(ui, card, &ids);
             }
             if matches!(card.zone, Zone::Battlefield | Zone::Stack) {
@@ -123,7 +157,9 @@ impl App {
                 }
             }
             if card.two_sided() && item(ui, "Turn Over") {
-                self.game.card_mut(card.id).side = (card.side + 1) % card.info.faces.len();
+                let turned = self.game.card_mut(card.id);
+                turned.side = (card.side + 1) % card.info.faces.len();
+                turned.numbers = [None; 2];
             }
             if card.zone == Zone::Battlefield {
                 if item(
@@ -227,43 +263,54 @@ impl App {
             .for_each(|&id| self.game.card_mut(id).tapped = tapped);
     }
 
-    fn counter_menu(&mut self, ui: &mut Ui, card: &Card, ids: &[usize]) {
-        ui.menu_button("Counters", |ui| {
-            let others = card
-                .counters
-                .iter()
-                .map(|(kind, _)| kind.as_str())
-                .filter(|kind| !COUNTERS.contains(kind));
-            for kind in COUNTERS.into_iter().chain(others) {
-                let change = steps(ui, kind, card.count(kind));
-                if change != 0 {
-                    ids.iter()
-                        .for_each(|&id| self.game.add_counters(id, kind, change));
+    /// Sets the numbers on a card and its counters, or on all selected ones.
+    fn number_menu(&mut self, ui: &mut Ui, card: &Card, ids: &[usize]) {
+        for (i, name) in card.number_names().iter().enumerate() {
+            if let Some(change) = steps(ui, card.number(i), *name) {
+                for &id in ids {
+                    let card = self.game.card_mut(id);
+                    if card.number_names().contains(name) {
+                        card.set_number(i, change.of(card.number(i)));
+                    }
                 }
             }
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.new_counter)
-                        .hint_text("Other kind")
-                        .desired_width(90.0),
-                );
-                let kind = self.new_counter.trim().to_string();
-                if ui
-                    .add_enabled(!kind.is_empty(), egui::Button::new("Add"))
-                    .clicked()
-                {
-                    ids.iter()
-                        .for_each(|&id| self.game.add_counters(id, &kind, 1));
-                    self.new_counter.clear();
+        }
+        // Always there, because the rows above would move under the pointer if it came and went.
+        let changed = card.stats().is_some();
+        let reset = ui.add_enabled_ui(changed, |ui| item(ui, "As Printed"));
+        if reset.inner {
+            ids.iter()
+                .for_each(|&id| self.game.card_mut(id).numbers = [None; 2]);
+        }
+        ui.menu_button("Counters", |ui| {
+            for (i, name) in COLORS.iter().enumerate() {
+                let mut label = egui::text::LayoutJob::default();
+                let size = FontId::proportional(14.0);
+                label.append("⏺ ", 0.0, egui::TextFormat::simple(size.clone(), PAINTS[i]));
+                label.append(name, 0.0, egui::TextFormat::simple(size, TEXT));
+                if let Some(change) = steps(ui, card.counters[i], label) {
+                    for &id in ids {
+                        let count = &mut self.game.card_mut(id).counters[i];
+                        *count = change.of(*count).max(0);
+                    }
                 }
-            });
+            }
+            let any = card.counters.iter().any(|n| *n > 0);
+            if ui
+                .add_enabled(any, egui::Button::new("Remove All"))
+                .clicked()
+            {
+                ids.iter()
+                    .for_each(|&id| self.game.card_mut(id).counters = [0; COLORS.len()]);
+            }
         });
     }
 
     pub fn library_menu(&mut self, response: &Response, player: usize) {
         menu(response, |ui| {
-            self.amount =
-                (self.amount as i32 + steps(ui, "Cards", self.amount as i32)).clamp(1, 99) as usize;
+            if let Some(change) = steps(ui, self.amount as i32, "Cards") {
+                self.amount = change.of(self.amount as i32).clamp(1, 99) as usize;
+            }
             let n = self.amount;
             let cards = if n == 1 {
                 "Card".into()
@@ -431,8 +478,9 @@ impl App {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut filter).hint_text("Search all tokens"));
-                    self.amount = (self.amount as i32 + steps(ui, "At A Time", self.amount as i32))
-                        .clamp(1, 99) as usize;
+                    if let Some(change) = steps(ui, self.amount as i32, "At A Time") {
+                        self.amount = change.of(self.amount as i32).clamp(1, 99) as usize;
+                    }
                 });
                 let mut found: Vec<Arc<CardInfo>> = Vec::new();
                 if filter.trim().is_empty() {
@@ -760,26 +808,33 @@ pub fn paint_marks(painter: &egui::Painter, upright: Rect, angle: f32, card: &Ca
         let foot = Rot2::from_angle(angle) * vec2(w * 0.3, upright.height() / 2.0 - w * 0.13);
         badge(upright.center() + foot, &stats, size * 1.35, ACCENT);
     }
-    let creature = card.face().stats.contains('/');
-    let shown = |kind: &str| creature || (kind != "Loyalty" && kind != "Defense");
-    let mut lines: Vec<(String, Color32)> = Vec::new();
-    lines.extend(
-        card.counters
-            .iter()
-            .filter(|(kind, _)| shown(kind))
-            .map(|(kind, n)| (format!("{kind} ×{n}"), TEXT)),
-    );
-    if !card.note.is_empty() {
-        lines.push((card.note.clone(), DIM));
+    // Counters in rows of four over the picture, and the note below them.
+    let each = (w * 0.23).clamp(14.0, 38.0);
+    let shown: Vec<usize> = (0..COLORS.len())
+        .filter(|&i| card.counters[i] > 0)
+        .collect();
+    let middle = upright.center() - vec2(0.0, w * 0.14);
+    let rows = shown.len().div_ceil(4) as f32;
+    for (row, some) in shown.chunks(4).enumerate() {
+        for (column, &i) in some.iter().enumerate() {
+            let across = column as f32 - (some.len() as f32 - 1.0) / 2.0;
+            let down = row as f32 - (rows - 1.0) / 2.0;
+            let center = middle + vec2(across, down) * each;
+            painter.circle(center, each * 0.45, PAINTS[i], Stroke::new(1.5, INK));
+            painter.circle_stroke(
+                center,
+                each * 0.45 - 1.5,
+                Stroke::new(1.0, TEXT.gamma_multiply(0.5)),
+            );
+            let dark = ["Yellow", "White", "Orange"].contains(&COLORS[i]);
+            let n = card.counters[i].to_string();
+            let font = FontId::proportional(each * if n.len() > 2 { 0.38 } else { 0.56 });
+            let color = if dark { INK } else { Color32::WHITE };
+            painter.text(center, Align2::CENTER_CENTER, n, font, color);
+        }
     }
-    let step = size * 1.5;
-    let top = upright.center().y - w * 0.08 - step * (lines.len() as f32 - 1.0) / 2.0;
-    for (i, (text, color)) in lines.iter().enumerate() {
-        badge(
-            pos2(upright.center().x, top + i as f32 * step),
-            text,
-            size,
-            *color,
-        );
+    if !card.note.is_empty() {
+        let below = middle + vec2(0.0, rows * each / 2.0 + size);
+        badge(below, &card.note, size, DIM);
     }
 }

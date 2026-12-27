@@ -140,7 +140,6 @@ struct App {
     browse: Option<tools::Browse>,
     /// The search text of the token window, while it is open.
     tokens: Option<String>,
-    new_counter: String,
     /// How many cards or tokens at a time.
     amount: usize,
     selected: Vec<usize>,
@@ -351,7 +350,6 @@ impl App {
             zoom: None,
             browse: None,
             tokens: None,
-            new_counter: String::new(),
             amount: 1,
             selected: Vec::new(),
             box_start: None,
