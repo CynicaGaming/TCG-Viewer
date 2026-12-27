@@ -3,3 +3,5 @@
 /decks
 /settings.ini
 __pycache__/
+/tools/arenas/fast.so
+/tools/arenas/work

@@ -102,6 +102,7 @@ impl App {
         self.shortcuts(ui.ctx());
         self.last_places = std::mem::take(&mut self.places);
         self.last_plates = std::mem::take(&mut self.plates);
+        self.last_zones = std::mem::take(&mut self.zones);
         self.return_commander(ui);
         self.dragged = egui::DragAndDrop::payload::<usize>(ui.ctx())
             .map(|id| self.group(*id))
@@ -186,14 +187,25 @@ impl App {
             _ => scenery::SIZE,
         };
         let mut shown = area.size() / (size * (area.width() / size.x).max(area.height() / size.y));
-        // Ground can be squeezed a little, which keeps the scenery at the sides in view.
-        shown.x = (shown.x / 0.76).min(1.0);
-        let view = Rect::from_center_size(pos2(0.5, 0.5), shown);
+        // Ground can be squeezed a little, which keeps the scenery at the sides in view. In a very
+        // wide window the horizon stays and the foreground goes.
+        shown.x = (shown.x / 0.84).min(1.0);
+        let view = Rect::from_min_size(
+            ((Vec2::splat(1.0) - shown) * vec2(0.5, 0.2)).to_pos2(),
+            shown,
+        );
         match &mut self.board {
             Some(Board::Stone(stone)) => {
                 _ = ui.painter().image(stone.id(), area, view, Color32::WHITE)
             }
-            Some(Board::Land(land)) => land.paint(ui, area, view, self.settings.moving),
+            Some(Board::Land(land)) => {
+                let zones = if self.view == View::Table {
+                    &self.last_zones[..]
+                } else {
+                    &[]
+                };
+                land.paint(ui, area, view, self.settings.moving, zones)
+            }
             None => {}
         }
     }
@@ -825,13 +837,17 @@ impl App {
             rect.center() - vec2(0.0, 8.0),
             vec2(height * CARD_RATIO, height),
         );
-        ui.painter().rect(
-            spot,
-            5.0,
-            Color32::from_black_alpha(80),
-            Stroke::new(1.0, LINE.gamma_multiply(0.7)),
-            StrokeKind::Inside,
-        );
+        self.zones.push(spot);
+        // An arena has a bed cut into a slab here.
+        if self.settings.scene == 0 {
+            ui.painter().rect(
+                spot,
+                5.0,
+                Color32::from_black_alpha(80),
+                Stroke::new(1.0, LINE.gamma_multiply(0.7)),
+                StrokeKind::Inside,
+            );
+        }
         let size = if rect.width() < 70.0 { 9.5 } else { 11.5 };
         let galley = ui
             .painter()

@@ -154,6 +154,9 @@ struct App {
     last_places: Vec<(usize, Rect)>,
     plates: Vec<(usize, Rect)>,
     last_plates: Vec<(usize, Rect)>,
+    /// Where piles of cards lie in this frame and in the last one.
+    zones: Vec<Rect>,
+    last_zones: Vec<Rect>,
     /// For each player, how many shuffles were shown and when the last one began.
     shuffled: [(u32, f64); 4],
     /// One for each step of a turn.
@@ -373,6 +376,8 @@ impl App {
             last_places: Vec::new(),
             plates: Vec::new(),
             last_plates: Vec::new(),
+            zones: Vec::new(),
+            last_zones: Vec::new(),
             shuffled: Default::default(),
             step_icons: icons::load(ctx),
             notice: None,
@@ -468,6 +473,10 @@ impl App {
         let center = egui::pos2(glide("x", rect.center().x), glide("y", rect.center().y));
         let upright = Rect::from_center_size(center, size * (glide("size", size.x) / size.x));
         let angle = glide("angle", angle);
+        if self.settings.scene > 0 {
+            let lifted = self.dragged.contains(&card.id);
+            scenery::lay(painter, upright, angle, self.settings.scene, lifted);
+        }
         if hidden {
             self.printer.paint_back(painter, upright, angle);
             if card.zone != Zone::Library {

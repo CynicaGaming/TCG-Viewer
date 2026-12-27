@@ -103,6 +103,19 @@ is renewed when it is more than a week old, or when you click **Update Cards** o
 
 The app only looks for releases of this repository, and needs it to be public.
 
+## Making the arenas
+
+Each arena is two 3D scenes, built and rendered with Blender by the Python files in `tools/arenas/`, then
+gone over with brushstrokes. One file holds each land; `kit.py` holds what they share.
+
+    pip install bpy numpy scipy opencv-python-headless Pillow OpenEXR pyoidn
+    cd tools/arenas
+    gcc -O3 -march=native -ffast-math -fopenmp -shared -fPIC fast.c -o fast.so -lm
+    python fetch.py
+    python make.py mountain 0.5 16     # a quick look; leave the numbers out for the full size
+
+The scans of rock, bark, leaves and skies are from [ambientCG](https://ambientcg.com), under CC0.
+
 ## Files
 
 - `src/game.rs`: players, zones and turns, with no drawing code
@@ -112,7 +125,7 @@ The app only looks for releases of this repository, and needs it to be public.
 - `src/settings.rs`: the settings, their file and their page
 - `src/lobby.rs`: hosting, joining, local games for testing and the rules a host sets; nothing is sent over a network yet
 - `src/table.rs`: the table
-- `src/scenery.rs`, `src/scenery.glsl`: light and move the lands around the table
+- `src/scenery.rs`, `src/scenery/`: put the layers of an arena together, light and move them; also the cards' shadows
 - `src/icons.rs`: the icons for the steps of a turn
 - `src/tools.rs`: the menus, tokens, arrows, dice and undo
 - `src/builder.rs`: the deck builder screen
@@ -124,7 +137,7 @@ The app only looks for releases of this repository, and needs it to be public.
 - `src/images.rs`: loads card images in the background
 - `src/keywords.rs`: loads the keyword list; `keywords::find("Flying")` returns one entry
 - `data/board.jpg`: the stone table, drawn by `tools/make_board.py`
-- `data/scenes/`: the lands around the table with their relief and roughness, drawn by `tools/make_scenes.py`
+- `data/arenas/`: the pictures of the five arenas, in layers, rendered by `tools/arenas/`
 - `data/keywords.tsv`: 331 keywords with descriptions; also opens in Excel
 - `data/fonts/`: Alegreya, the cards' font, adapted by `tools/make_fonts.py`, under the SIL Open Font License
 - `.github/workflows/release.yml`: builds and publishes a release
