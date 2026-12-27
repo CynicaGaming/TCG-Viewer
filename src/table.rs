@@ -17,6 +17,7 @@ use crate::{
 };
 
 const BAR: f32 = 46.0;
+const CORNER: f32 = 188.0;
 /// A step to jump to, by its place in `STEPS`.
 const PHASES: [(&str, usize); 5] = [
     ("Beginning", 0),
@@ -31,7 +32,7 @@ struct Spots {
     opponents: Vec<Rect>,
     field: Rect,
     piles: Rect,
-    /// Your commander, with the turn buttons below it.
+    /// The tools, with the turn buttons below them.
     corner: Rect,
     hand: Rect,
     bar: Rect,
@@ -54,11 +55,15 @@ fn spots(area: Rect, opponents: usize) -> Spots {
     let mine = Rect::from_min_max(pos2(area.left(), middle), area.max);
     let left = mine.left() + (mine.height() / 3.0 * CARD_RATIO).clamp(76.0, 150.0);
     let right = mine.right() - 190.0;
+    let corner_top = mine.bottom() - CORNER;
     Spots {
         opponents: (0..opponents).map(column).collect(),
-        field: Rect::from_min_max(pos2(left, middle), pos2(right, hand_top)),
+        field: Rect::from_min_max(
+            pos2(left, middle),
+            pos2(mine.right(), hand_top.min(corner_top)),
+        ),
         piles: Rect::from_min_max(mine.min, pos2(left, mine.bottom())),
-        corner: Rect::from_min_max(pos2(right, middle), mine.max),
+        corner: Rect::from_min_max(pos2(right, corner_top), mine.max),
         hand: Rect::from_min_max(pos2(left, hand_top), pos2(right, bar_top)),
         bar: Rect::from_min_max(pos2(left, bar_top), pos2(right, mine.bottom())),
     }
@@ -263,10 +268,10 @@ impl App {
 
     /// An opponent: hand and name at the top, piles on the right, battlefield in between.
     fn opponent(&mut self, ui: &mut Ui, rect: Rect, header: f32, player: usize) {
-        let pile_height = rect.height() / 4.0;
+        let pile_height = rect.height() / 3.0;
         let pile_width = (pile_height * CARD_RATIO).min(rect.width() * 0.17);
         let (rest, piles) = rect.split_left_right_at_x(rect.right() - pile_width - 4.0);
-        for (i, zone) in [Zone::Library, Zone::Command, Zone::Graveyard, Zone::Exile]
+        for (i, zone) in [Zone::Library, Zone::Graveyard, Zone::Exile]
             .into_iter()
             .enumerate()
         {
@@ -305,7 +310,8 @@ impl App {
         self.plate(ui, plate, player);
     }
 
-    /// Name and life. Clicking it opens everything else that is counted for a player.
+    /// The commander, name and life. Clicking it opens everything else that is counted for a
+    /// player, and a commander dropped on it goes back to the command zone.
     fn plate(&mut self, ui: &mut Ui, rect: Rect, player: usize) {
         let response = ui.interact(rect, Id::unique(("plate", player)), Sense::click());
         self.plates.push((player, rect));
@@ -324,31 +330,20 @@ impl App {
             Color32::from_black_alpha(185)
         };
         ui.painter().rect(rect, 8.0, fill, edge, StrokeKind::Inside);
-        let portrait =
-            Rect::from_min_size(rect.min, vec2(rect.height(), rect.height())).shrink(5.0);
-        let commander = self
-            .game
-            .cards
-            .iter()
-            .find(|c| c.commander && c.owner == player);
-        let art = commander
-            .map(|c| Arc::clone(&c.info))
-            .and_then(|card| self.images.art(&card.faces[0]));
-        if let Some((texture, size)) = art {
-            let square = vec2((size.y / size.x).min(1.0), (size.x / size.y).min(1.0));
-            ui.painter().image(
-                texture,
-                portrait,
-                Rect::from_center_size(pos2(0.5, square.y / 2.0), square),
-                Color32::WHITE,
-            );
+        if let Some(id) = response.dnd_release_payload::<usize>()
+            && self.leaders(player).iter().any(|c| c.id == *id)
+        {
+            self.game.move_card(*id, Zone::Command, player);
         }
+        let side = rect.height() - 6.0;
+        let mut left = rect.left() + 3.0;
+        for card in self.leaders(player) {
+            let portrait = Rect::from_min_size(pos2(left, rect.top() + 3.0), vec2(side, side));
+            self.portrait(ui, portrait, &card, picking);
+            left += side + 3.0;
+        }
+        left += 6.0;
         let p = &self.game.players[player];
-        let left = if art.is_some() {
-            portrait.right() + 9.0
-        } else {
-            rect.left() + 12.0
-        };
         let life = FontId::proportional(26.0);
         let life = ui.painter().text(
             rect.right_center() - vec2(12.0, 0.0),
@@ -378,6 +373,67 @@ impl App {
         if !picking {
             self.player_popup(&response, player);
         }
+    }
+
+    /// A player's commander, or two of them, wherever they are.
+    fn leaders(&self, player: usize) -> Vec<Card> {
+        let cards = self.game.cards.iter();
+        let mut leaders: Vec<Card> = cards
+            .filter(|c| c.commander && c.owner == player)
+            .cloned()
+            .collect();
+        leaders.sort_by_key(|c| c.id); // so they don't trade places when one is played
+        leaders.truncate(2);
+        leaders
+    }
+
+    /// A commander's face on its player's plate. In the command zone it is the card itself, and
+    /// it is dark while the card is somewhere else.
+    fn portrait(&mut self, ui: &mut Ui, rect: Rect, card: &Card, picking: bool) {
+        let home = card.zone == Zone::Command;
+        // Otherwise a click goes to the plate behind it.
+        let sense = if home && card.controller == self.me && !picking {
+            Sense::click_and_drag()
+        } else {
+            Sense::hover()
+        };
+        let response = ui.interact(rect, Id::unique(("portrait", card.id)), sense);
+        let away = !home || self.dragged.contains(&card.id);
+        if let Some((texture, size)) = self.images.art(&card.info.faces[0]) {
+            let square = vec2((size.y / size.x).min(1.0), (size.x / size.y).min(1.0));
+            let part = Rect::from_center_size(pos2(0.5, square.y / 2.0), square);
+            let tint = if away {
+                Color32::from_gray(70)
+            } else {
+                Color32::WHITE
+            };
+            ui.painter().image(texture, rect, part, tint);
+        }
+        let edge = if ui.rect_contains_pointer(rect) {
+            self.point_at(ui, &card.info, card.side);
+            Stroke::new(2.0, TEXT)
+        } else if away {
+            Stroke::new(1.0, LINE)
+        } else {
+            Stroke::new(1.5, ACCENT)
+        };
+        ui.painter()
+            .rect_stroke(rect, 3.0, edge, StrokeKind::Inside);
+        let tax = 2 * card.casts; // 903.8
+        if home && tax > 0 {
+            let corner = rect.right_bottom() - vec2(11.0, 7.0);
+            badge(ui.painter(), corner, &format!("+{tax}"), 11.0, ACCENT, 40.0);
+        }
+        if sense == Sense::hover() {
+            return;
+        }
+        if self.plays(&response) {
+            self.game.play(card.id);
+        }
+        if response.dragged_by(egui::PointerButton::Primary) {
+            egui::DragAndDrop::set_payload(ui.ctx(), card.id);
+        }
+        self.card_menu(&response, card);
     }
 
     /// Why a player lost, or else what they are close to losing to.
@@ -679,17 +735,12 @@ impl App {
         clicked
     }
 
-    /// Library, graveyard, exile or command zone, with its number of cards.
+    /// Library, graveyard or exile, with its number of cards.
     fn pile(&mut self, ui: &mut Ui, rect: Rect, zone: Zone, player: usize) {
         let base = self.drop_zone(ui, rect, zone, player);
         let mut response = base.clone();
         let cards = self.game.zone(zone, player);
-        let tax = 2 * self.game.players[player].commander_casts;
-        let label = match zone {
-            Zone::Command if tax > 0 => format!("Tax +{tax}"), // 903.8
-            Zone::Command => "Commander".into(),
-            _ => format!("{zone:?} {}", cards.len()),
-        };
+        let label = format!("{zone:?} {}", cards.len());
         let height = (rect.height() - 24.0).min((rect.width() - 12.0) / CARD_RATIO);
         let spot = Rect::from_center_size(
             rect.center() - vec2(0.0, 8.0),
@@ -711,24 +762,6 @@ impl App {
             FontId::proportional(size),
             TEXT,
         );
-        if zone == Zone::Command {
-            // Two commanders overlap so both names show.
-            let offset = (cards.len().saturating_sub(1) as f32 * spot.height() * 0.2)
-                .min(spot.height() * 0.4);
-            for (i, card) in cards.iter().enumerate() {
-                let down = offset * i as f32 / (cards.len() - 1).max(1) as f32;
-                let size = spot.size() * (1.0 - offset / spot.height());
-                let rect = Rect::from_min_size(
-                    pos2(spot.center().x - size.x / 2.0, spot.top() + down),
-                    size,
-                );
-                let response = self.card(ui, rect, card, false);
-                if self.plays(&response) && player == self.me {
-                    self.game.play(card.id);
-                }
-            }
-            return;
-        }
         if let Some(top) = cards.last() {
             response = self.card(ui, spot, top, zone == Zone::Library);
         }
@@ -902,23 +935,10 @@ impl App {
         );
     }
 
-    /// Your commander, and the two buttons that move the game on.
+    /// The tools, and the two buttons that move the game on.
     fn corner(&mut self, ui: &mut Ui, rect: Rect) {
         let (above, buttons) = rect.split_top_bottom_at_y(rect.bottom() - 92.0);
-        let height = above.height().min(210.0);
-        let pile = Rect::from_min_max(
-            pos2(
-                above.right() - height * CARD_RATIO - 4.0,
-                above.bottom() - height,
-            ),
-            above.max - vec2(4.0, 0.0),
-        );
-        self.pile(ui, pile, Zone::Command, self.me);
-
-        let tools = Rect::from_min_max(
-            pos2(rect.left() + 8.0, pile.top() - 92.0),
-            pos2(rect.right() - 6.0, pile.top() - 4.0),
-        );
+        let tools = Rect::from_min_max(above.min + vec2(8.0, 4.0), above.max - vec2(6.0, 0.0));
         ui.scope_builder(UiBuilder::new().max_rect(tools), |ui| self.toolbox(ui));
 
         let buttons = buttons.shrink(8.0);

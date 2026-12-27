@@ -146,7 +146,12 @@ impl App {
                 self.game.play_face_down(card.id, self.me);
             }
             ui.separator();
-            for (label, zone) in MOVES.into_iter().filter(|(_, zone)| *zone != card.zone) {
+            // Only a player's commander is shown there.
+            let leads = ids.iter().all(|&id| self.game.card_mut(id).commander);
+            for (label, zone) in MOVES
+                .into_iter()
+                .filter(|(_, zone)| *zone != card.zone && (leads || *zone != Zone::Command))
+            {
                 if item(ui, &format!("To {label}")) {
                     self.move_all(&ids, zone);
                 }

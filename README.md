@@ -23,7 +23,8 @@ click **Download Update**, then **Restart To Update**.
 | Do this | To |
 |---|---|
 | Double-click a card in hand, or drag it to the battlefield | play a land, or cast anything else |
-| Double-click your commander | cast it; the tax shows below its place |
+| Double-click your commander, next to your name | cast it; the tax shows on it, and it is dark while it is away |
+| Drop your commander on your name | put it back in the command zone |
 | **Resolve** | resolve the top of the stack |
 | Click a permanent | tap or untap it |
 | Drag any card | move it to another zone, or to another player's side |

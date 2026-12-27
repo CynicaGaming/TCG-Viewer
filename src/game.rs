@@ -46,6 +46,8 @@ pub struct Card {
     /// Which face is up, for double-faced cards.
     pub side: usize,
     pub commander: bool,
+    /// How often it was cast from the command zone.
+    pub casts: i32,
     pub owner: usize,
     pub controller: usize,
     pub zone: Zone,
@@ -92,6 +94,7 @@ impl Card {
             info: Arc::clone(info),
             side: 0,
             commander: false,
+            casts: 0,
             owner,
             controller: owner,
             zone: Zone::Library,
@@ -172,7 +175,6 @@ pub struct Player {
     /// Combat damage taken from each player's commander.
     // shortcut: one total per opponent, split it per commander when partner decks are supported
     pub commander_damage: Vec<i32>,
-    pub commander_casts: i32,
     pub drew_from_empty: bool,
 }
 
@@ -249,7 +251,6 @@ impl Game {
             energy: 0,
             experience: 0,
             commander_damage: vec![0; player_count],
-            commander_casts: 0,
             drew_from_empty: false,
         };
         let mut game = Self {
@@ -382,7 +383,7 @@ impl Game {
             }
         }
         if card.commander && from == Zone::Command && to == Zone::Stack {
-            self.players[card.owner].commander_casts += 1; // 903.8
+            card.casts += 1; // 903.8
         }
         card.controller = match to {
             Zone::Battlefield | Zone::Stack => player,
@@ -1020,5 +1021,20 @@ mod tests {
         // The same card, but not a token, stays apart.
         game.card_mut(last - 2).token = false;
         assert_eq!(sizes(&game), [1, 1, 1, 1]);
+    }
+
+    #[test]
+    fn a_commander_remembers_its_casts() {
+        let mut game = new_game(2, true);
+        let king = game.zone(Zone::Command, 0)[0].id;
+        for casts in 1..=2 {
+            game.play(king);
+            assert_eq!(game.card_mut(king).casts, casts);
+            game.resolve_top();
+            game.move_card(king, Zone::Command, 0);
+        }
+        game.move_card(king, Zone::Hand, 0);
+        game.play(king); // casting it from anywhere else doesn't add to the tax
+        assert_eq!(game.card_mut(king).casts, 2);
     }
 }
