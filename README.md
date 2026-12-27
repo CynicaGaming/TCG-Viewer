@@ -123,6 +123,7 @@ The app only looks for releases of this repository, and needs it to be public.
 - `src/images.rs`: loads card images in the background
 - `src/keywords.rs`: loads the keyword list; `keywords::find("Flying")` returns one entry
 - `data/board.jpg`: the stone table, drawn by `tools/make_board.py`
+- `data/scenes/`: the lands around the table, drawn by `tools/make_scenes.py`
 - `data/keywords.tsv`: 331 keywords with descriptions; also opens in Excel
 - `data/fonts/`: Alegreya, the cards' font, adapted by `tools/make_fonts.py`, under the SIL Open Font License
 - `.github/workflows/release.yml`: builds and publishes a release

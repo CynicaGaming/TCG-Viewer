@@ -28,6 +28,7 @@ const LAYOUT: [(&str, &[&str]); 6] = [
     (
         "Table",
         &[
+            "Scenery",
             "Stone",
             "Animations",
             "Raised Card Size",
@@ -56,6 +57,7 @@ const LAYOUT: [(&str, &[&str]); 6] = [
 ];
 const STYLES: &[&str] = &["Custom", "Legacy"];
 const BACKS: &[&str] = &["Wine", "Navy", "Forest", "Charcoal"];
+pub const SCENES: &[&str] = &["None", "Plains", "Island", "Swamp", "Mountain", "Forest"];
 const STONES: &[&str] = &["Slate", "Forest", "Midnight", "Wine", "Sand"];
 const SPEEDS: &[&str] = &["Off", "Fast", "Normal", "Slow"];
 const SIZES: &[&str] = &["Small", "Medium", "Large"];
@@ -69,6 +71,8 @@ pub struct Settings {
     pub flavor: bool,
     pub reminders: bool,
     pub back: usize,
+    /// The land around the table, instead of plain stone.
+    pub scene: usize,
     pub stone: usize,
     pub speed: usize,
     pub raised: usize,
@@ -92,6 +96,7 @@ impl Default for Settings {
             flavor: true,
             reminders: true,
             back: 0,
+            scene: 0,
             stone: 0,
             speed: 2,
             raised: 1,
@@ -108,10 +113,11 @@ impl Default for Settings {
 }
 
 impl Settings {
-    fn choices(&mut self) -> [(&'static str, &'static [&'static str], &mut usize); 13] {
+    fn choices(&mut self) -> [(&'static str, &'static [&'static str], &mut usize); 14] {
         [
             ("Card Style", STYLES, &mut self.style),
             ("Card Back", BACKS, &mut self.back),
+            ("Scenery", SCENES, &mut self.scene),
             ("Stone", STONES, &mut self.stone),
             ("Animations", SPEEDS, &mut self.speed),
             ("Raised Card Size", SIZES, &mut self.raised),
@@ -404,11 +410,14 @@ impl App {
         self.printer.show(settings.flavor, settings.reminders);
         self.printer.back = Settings::back_colors(settings.back);
 
+        if self.board.is_none() {
+            self.board = Some(board(ctx, settings));
+        }
         if self.settings == self.saved || ctx.input(|i| i.pointer.any_down()) {
             return;
         }
-        if settings.stone != self.saved.stone {
-            self.board = board(ctx, settings.tint());
+        if (settings.scene, settings.stone) != (self.saved.scene, self.saved.stone) {
+            self.board = Some(board(ctx, settings));
             ctx.set_visuals(settings.visuals());
         }
         if settings.fullscreen != self.saved.fullscreen {
@@ -503,6 +512,7 @@ impl App {
                 switch(ui, "Reminder Text", &mut s.reminders);
             }
             Section::Table => {
+                pick(ui, "Scenery", SCENES, &mut s.scene);
                 pick(ui, "Stone", STONES, &mut s.stone);
                 pick(ui, "Animations", SPEEDS, &mut s.speed);
                 pick(ui, "Raised Card Size", SIZES, &mut s.raised);
@@ -622,8 +632,8 @@ impl App {
                     (usual.style, usual.flavor, usual.reminders, usual.back)
             }
             Section::Table => {
-                (s.stone, s.speed, s.raised, s.log) =
-                    (usual.stone, usual.speed, usual.raised, usual.log)
+                (s.scene, s.stone, s.speed) = (usual.scene, usual.stone, usual.speed);
+                (s.raised, s.stack, s.log) = (usual.raised, usual.stack, usual.log);
             }
             Section::Game => (s.name, s.click) = (usual.name, usual.click),
             Section::Controls => s.keys = usual.keys,

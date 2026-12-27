@@ -163,18 +163,34 @@ struct App {
     history: Vec<Game>,
     /// The card of your hand that is up to be read.
     raised: Option<usize>,
-    board: egui::TextureHandle,
+    /// Loaded in the first frame, because only then is it known how large a picture can be.
+    board: Option<egui::TextureHandle>,
     show_keywords: bool,
     filter: String,
     /// Which kind of keyword the window lists, or all if empty.
     keyword_kind: &'static str,
 }
 
-/// The stone table, in its own color or another.
-fn board(ctx: &egui::Context, tint: Option<[f32; 3]>) -> egui::TextureHandle {
-    let mut picture = image::load_from_memory(include_bytes!("../data/board.jpg"))
+/// The table: stone in its own color or another, or one of the lands.
+fn board(ctx: &egui::Context, settings: &Settings) -> egui::TextureHandle {
+    let scene: &[u8] = match settings::SCENES[settings.scene] {
+        "Plains" => include_bytes!("../data/scenes/plains.jpg"),
+        "Island" => include_bytes!("../data/scenes/island.jpg"),
+        "Swamp" => include_bytes!("../data/scenes/swamp.jpg"),
+        "Mountain" => include_bytes!("../data/scenes/mountain.jpg"),
+        "Forest" => include_bytes!("../data/scenes/forest.jpg"),
+        _ => include_bytes!("../data/board.jpg"),
+    };
+    let mut picture = image::load_from_memory(scene)
         .expect("a valid picture")
         .into_rgb8();
+    let largest = ctx.input(|i| i.max_texture_side) as u32;
+    if picture.width().max(picture.height()) > largest {
+        picture = image::DynamicImage::from(picture)
+            .thumbnail(largest, largest)
+            .into_rgb8();
+    }
+    let tint = settings.tint().filter(|_| settings.scene == 0);
     for pixel in picture.pixels_mut().filter(|_| tint.is_some()) {
         let light = pixel.0.iter().map(|&part| part as f32).sum::<f32>() / 3.0;
         pixel.0 = tint.unwrap_or_default().map(|part| (light * part) as u8);
@@ -366,7 +382,7 @@ impl App {
             notice: None,
             history: Vec::new(),
             raised: None,
-            board: board(ctx, settings.tint()),
+            board: None,
             settings,
             show_keywords: false,
             filter: String::new(),

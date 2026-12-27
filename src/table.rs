@@ -178,13 +178,17 @@ impl App {
         }
     }
 
-    /// The stone table, filling the space without being stretched.
+    /// The table, filling the space.
     pub fn surface(&self, ui: &Ui, area: Rect) {
-        let size = self.board.resolution_vec2();
-        let shown = area.size() / (size * (area.width() / size.x).max(area.height() / size.y));
+        let Some(board) = &self.board else {
+            return;
+        };
+        let size = board.resolution_vec2();
+        let mut shown = area.size() / (size * (area.width() / size.x).max(area.height() / size.y));
+        // Ground can be squeezed a little, which keeps the scenery at the sides in view.
+        shown.x = (shown.x / 0.76).min(1.0);
         let uv = Rect::from_center_size(pos2(0.5, 0.5), shown);
-        ui.painter()
-            .image(self.board.id(), area, uv, Color32::WHITE);
+        ui.painter().image(board.id(), area, uv, Color32::WHITE);
     }
 
     fn menu(&mut self, ui: &mut Ui) {
@@ -822,14 +826,18 @@ impl App {
             StrokeKind::Inside,
         );
         let size = if rect.width() < 70.0 { 9.5 } else { 11.5 };
-        let below = pos2(rect.center().x, spot.bottom() + 9.0);
-        ui.painter().text(
-            below,
-            Align2::CENTER_CENTER,
-            label,
-            FontId::proportional(size),
-            TEXT,
+        let galley = ui
+            .painter()
+            .layout_no_wrap(label, FontId::proportional(size), TEXT);
+        let middle = pos2(rect.center().x, spot.bottom() + 9.0);
+        let words = Rect::from_center_size(middle, galley.size());
+        // Scenery can be as bright as the words.
+        ui.painter().rect_filled(
+            words.expand2(vec2(5.0, 0.0)),
+            words.height() / 2.0,
+            Color32::from_black_alpha(130),
         );
+        ui.painter().galley(words.min, galley, TEXT);
         if let Some(top) = cards.last() {
             response = self.card(ui, spot, top, zone == Zone::Library);
         }
