@@ -157,6 +157,8 @@ struct App {
     /// Where piles of cards lie in this frame and in the last one.
     zones: Vec<Rect>,
     last_zones: Vec<Rect>,
+    /// From where to where the ground of the arena reaches.
+    floor: egui::Rangef,
     /// For each player, how many shuffles were shown and when the last one began.
     shuffled: [(u32, f64); 4],
     /// One for each step of a turn.
@@ -378,6 +380,7 @@ impl App {
             last_plates: Vec::new(),
             zones: Vec::new(),
             last_zones: Vec::new(),
+            floor: egui::Rangef::EVERYTHING,
             shuffled: Default::default(),
             step_icons: icons::load(ctx),
             notice: None,

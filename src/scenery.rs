@@ -514,10 +514,51 @@ unsafe fn canvas(gl: &glow::Context, size: [i32; 2]) -> Result<Canvas, String> {
 
 /// The size of the pictures of an arena.
 pub const SIZE: Vec2 = vec2(3840.0, 2160.0);
+/// The part of a picture that is calm ground: its far edge, and how far in from both sides it begins.
+const FLOOR_TOP: f32 = 0.27;
+const FLOOR_SIDE: f32 = 0.10;
+
+/// The part of the pictures to show, so that the ground begins `header` below the top of the area.
+/// It can be squeezed a little, which keeps the scenery at the sides in view. In a very wide window
+/// the foreground goes.
+pub fn view(area: Rect, header: f32) -> Rect {
+    let wide = area.aspect_ratio() / SIZE.x * SIZE.y;
+    let above = header / area.height();
+    let width = (wide / 0.84).min(1.0);
+    let height = (1.0 - FLOOR_TOP) / (1.0 - above) / wide.max(1.0);
+    Rect::from_min_size(
+        pos2((1.0 - width) / 2.0, FLOOR_TOP - height * above),
+        vec2(width, height),
+    )
+}
+
+/// From where to where the ground reaches on the screen.
+pub fn floor(area: Rect, header: f32) -> egui::Rangef {
+    let view = view(area, header);
+    let inset = (FLOOR_SIDE - view.min.x) / view.width() * area.width();
+    area.x_range().shrink(inset.max(0.0))
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ground_begins_below_the_header() {
+        for size in [
+            vec2(1020.0, 800.0),
+            vec2(1920.0, 1080.0),
+            vec2(3440.0, 1440.0),
+        ] {
+            let area = Rect::from_min_size(pos2(0.0, 0.0), size);
+            let view = view(area, 100.0);
+            assert!(view.min.x >= 0.0 && view.min.y >= 0.0 && view.max.y <= 1.0001);
+            let top = (FLOOR_TOP - view.min.y) / view.height() * size.y;
+            assert!((top - 100.0).abs() < 0.1);
+            let floor = floor(area, 100.0);
+            assert!(floor.min >= 0.0 && floor.span() > size.x * 0.75);
+        }
+    }
 
     #[test]
     fn every_arena_has_its_pictures() {
@@ -528,7 +569,7 @@ mod tests {
                 let wide = size[0] as f32 / size[1] as f32;
                 match name {
                     "sky" | "far" | "mid" | "world_fire" => {
-                        assert!((wide - 16.0 / 9.0 / 0.45).abs() < 0.02, "{name}")
+                        assert!((wide - 16.0 / 9.0 / 0.20).abs() < 0.05, "{name}")
                     }
                     "ground" | "near" => assert_eq!(size, [SIZE.x as usize, SIZE.y as usize]),
                     "slab" => assert_eq!(size[0], size[1]),

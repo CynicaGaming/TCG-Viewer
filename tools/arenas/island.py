@@ -100,7 +100,7 @@ def stage(fine=0.0125):
     pale = plain("shell", (0.78, 0.66, 0.54), 0.35)
 
     # The great instrument, fallen to one side.
-    ax, ay, az, R = -8.7, 2.15, 1.05, 1.75
+    ax, ay, az, R = -11.0, 1.6, 0.85, 1.25
     t = np.linspace(0, 2 * np.pi, 120)
     from mathutils import Euler
     for i, (rx, ry, size, thick, m) in enumerate([(0.35, 0.25, 1.0, 0.075, brass), (1.75, 0.35, 0.93, 0.06, green_brass), (0.9, 1.15, 0.86, 0.05, brass), (1.35, -0.75, 1.10, 0.045, green_brass), (0.55, -0.35, 0.60, 0.04, brass)]):
@@ -121,12 +121,12 @@ def stage(fine=0.0125):
         body = [(r * 1.35, -0.6, 0), (r * 1.35, 0.10, 0), (r * 1.2, 0.18, 0), (r * 1.05, 0.24, 0)] + [(r * (1 - 0.10 * s), 0.26 + (tall - 0.26) * s, 1) for s in k] + [(r * 0.72, tall + 0.03, 1), (r * 0.3, tall - 0.05, 0), (0, tall, 0)]
         lathe(body, marble, (x, y, -0.05), 96, flutes=18, depth=0.10, tilt=lean, bumps=0.035, key=key)
 
-    column(9.0, 3.5, 2.7, 0.52, (0.03, 0.05, 0), 1)
+    column(11.9, 3.3, 2.2, 0.52, (0.03, 0.05, 0), 1)
     column(11.0, 1.9, 1.3, 0.52, (0.0, 0.16, 0), 2)
-    column(-11.5, 4.4, 3.0, 0.55, (-0.02, -0.08, 0), 3)
+    column(-12.8, 4.5, 3.0, 0.55, (-0.02, -0.08, 0), 3)
     column(12.3, 4.5, 3.6, 0.55, (0, 0.05, 0), 5)
-    column(-6.2, 4.35, 0.65, 0.48, (0.05, 0.02, 0), 4)
-    column(5.6, 4.35, 0.42, 0.48, (0.02, -0.05, 0), 6)
+    column(-6.2, 4.35, 0.32, 0.48, (0.05, 0.02, 0), 4)
+    column(5.6, 4.35, 0.30, 0.48, (0.02, -0.05, 0), 6)
     from kit import lathe as turn_
     k = np.linspace(0, 1, 40)
     drum = [(0, 0, 0), (0.44, 0.0, 0)] + [(0.47 - 0.04 * s, 0.02 + 2.3 * s, 1) for s in k] + [(0.40, 2.36, 0), (0, 2.36, 0)]
@@ -140,7 +140,7 @@ def stage(fine=0.0125):
         s = q.uniform(0.04, 0.16)
         x = side * (10.3 + 0.41 * y) * q.uniform(0.80, 1.02)
         rock((x, y, -0.35 - 0.2 * q.random()), (s, s, s * 0.7), stone, i, "ground", 3)
-    for i, (x, y, s) in enumerate([(9.9, 1.0, 0.55), (-10.1, 0.5, 0.42), (-9.2, -2.3, 0.40), (9.2, -1.7, 0.36), (8.2, 4.2, 0.45), (-8.0, 4.5, 0.36), (8.4, -5.0, 0.45)]):
+    for i, (x, y, s) in enumerate([(9.9, 1.0, 0.55), (-10.1, 0.5, 0.42), (-9.2, -2.3, 0.40), (9.2, -1.7, 0.36), (10.4, 4.0, 0.40), (-10.4, 4.1, 0.34), (8.4, -5.0, 0.45)]):
         crystal((x, y, -0.15), s, glow, i + 3)
         lamp((x, y, 0.55), 26 * s, (0.15, 0.62, 1.0), 0.2)
     lamp((ax, ay, az + 0.1), 60, (0.15, 0.62, 1.0), 0.45)
@@ -187,7 +187,7 @@ def world(fine=1.0):
 
     # The drowned observatory: domes and halls that lean out of the water.
     far = 1150.0
-    cx = across(0.285, far)
+    cx = across(0.13, far)
 
     def hall(x, y, r, h, lean, key, open_=True):
         a = np.linspace(0, 2 * np.pi, 72, endpoint=False)
@@ -223,7 +223,7 @@ def world(fine=1.0):
         tube(ring, 2.0, copper, "far", 10)
 
     # Islands in the sky, whose rivers fall into the sea.
-    for i, (where, away, high, r, falls) in enumerate([(0.655, 1500, 86, 92, 2), (0.80, 2100, 150, 120, 1), (0.515, 2600, 190, 95, 1), (0.965, 1300, 62, 70, 1), (0.10, 2400, 176, 88, 1)]):
+    for i, (where, away, high, r, falls) in enumerate([(0.655, 1500, 86, 92, 2), (0.80, 2100, 150, 120, 1), (0.515, 2600, 190, 95, 1), (0.965, 1300, 62, 70, 1), (0.30, 2400, 176, 88, 1)]):
         x = across(where, away)
         floating((x, away, high), r, cliff, green, key=i * 5, deep=0.95)
         for k in range(falls):
@@ -237,7 +237,7 @@ def world(fine=1.0):
             tower((x + r * 0.10, away, high + r * 0.08), r * 0.055, r * 0.42, stone, copper, glass, "dome", 16, key=i, lit=0.6)
 
     # Nearer: stacks of rock, an arch, and small boats.
-    for i, (where, away, s, tall) in enumerate([(-0.01, 330, 34, 46), (0.07, 420, 20, 24), (0.93, 360, 30, 34), (1.01, 300, 34, 50), (0.62, 620, 22, 15), (0.46, 700, 20, 10)]):
+    for i, (where, away, s, tall) in enumerate([(-0.01, 330, 34, 46), (0.26, 420, 20, 24), (0.93, 360, 30, 34), (1.01, 300, 34, 50), (0.62, 620, 22, 15), (0.46, 700, 20, 10)]):
         for j in range(5):
             rock((across(where, away) + q.normal(0, s * 0.4), away + q.normal(0, 14), level + tall * q.uniform(-0.2, 0.3)), (s * q.uniform(0.25, 0.5), s * 0.4, tall * q.uniform(0.5, 1.0) + 6), cliff, i * 10 + j, "mid", 5, rough=0.22)
     x = across(0.845, 420)

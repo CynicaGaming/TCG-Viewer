@@ -27,8 +27,8 @@ void main() {
         if (scene == MOUNTAIN && flock > 0) return;
         vec4 f = chance(float(flock) + 700.0), g = chance(float(flock) + 720.0 + floor(time / 90.0 + f.r));
         float way = g.r > 0.5 ? 1.0 : -1.0, go = fract(time / 90.0 + f.r);
-        vec2 p = vec2(0.5 + way * (go * 1.5 - 0.75), 0.05 + 0.11 * g.g + 0.02 * sin(time * 0.13 + 6.0 * f.b));
-        p += vec2(a.r - 0.5, (b.g - 0.5) * 0.5) * 0.075 + 0.003 * sin(time * vec2(0.6, 0.8) + 40.0 * a.gb);
+        vec2 p = vec2(0.5 + way * (go * 1.5 - 0.75), 0.195 + 0.03 * g.g + 0.006 * sin(time * 0.13 + 6.0 * f.b));
+        p += vec2(a.r - 0.5, (b.g - 0.5) * 0.3) * 0.06 + 0.003 * sin(time * vec2(0.6, 0.8) + 40.0 * a.gb);
         float size = mix(0.0030, 0.0055, f.a) * mix(0.8, 1.2, a.a);
         look.x = 3;
         soft = sin(time * (7.0 + 3.0 * a.r) + 20.0 * a.g) * smoothstep(-0.3, 0.4, sin(time * 0.5 + 9.0 * a.b));

@@ -5,7 +5,7 @@ SEED, WATER = 11, -0.6
 LOOK = dict(dark=(0.86, 0.84, 1.16), light=(1.10, 1.0, 0.90), gain=0.72, rich=1.3, air=5200, haze=(0.20, 0.085, 0.075), sky=1.5, world=2.4, front=0.35, slab=("Rock050", (0.42, 0.41, 0.45)))
 
 
-LAMPS = [(-6.6, 3.55, 1.0, 0.050), (6.9, 3.65, 1.0, 0.050)]
+LAMPS = [(-9.9, 0.9, 1.0, 0.050), (9.8, -1.6, 1.0, 0.050)]
 
 
 def ground(fine):
@@ -24,7 +24,7 @@ def ground(fine):
     side = np.abs(seeds[:, 0]) / (10.3 + 0.41 * seeds[:, 1]) > 0.75
     top[lost & side] = -2.0
     back = (seeds[:, 1] > 4.2) & ~(lost & side)
-    top[back] += rng.uniform(0.0, 0.9, back.sum()) * step(4.2, 5.4, seeds[back, 1])
+    top[back] += rng.uniform(0.0, 0.9, back.sum()) * 0.2 * step(4.2, 5.4, seeds[back, 1])
     tilt = rng.normal(0, 0.03, (len(seeds), 2))
     Z = top[which] + tilt[which, 0] * (X - seeds[which, 0]) + tilt[which, 1] * (Y - seeds[which, 1])
     worn = fbm(X.shape, 0.4 / fine, 6, 0.55)
@@ -98,8 +98,8 @@ def stage(fine=0.0125):
             block_ = [(w, -1.5), (w * 0.99, h * 0.4), (w * 0.97, h * 0.72), (w * 0.96, h - 0.04), (w * 0.88, h), (w * 0.4, h + r.uniform(-0.03, 0.05)), (0, h)]
             lathe(block_, column, (px, py, 0), 6, turn=r.uniform(0, 1), tilt=(lean[0], lean[1], 0), smooth=False)
 
-    bundle(-12.0, 4.3, 34, 2.0, 2.4, 1)
-    bundle(12.2, 4.5, 34, 2.1, 2.9, 2)
+    bundle(-12.6, 4.0, 34, 1.7, 0.8, 1)
+    bundle(12.8, 4.2, 34, 1.7, 0.9, 2)
     bundle(-10.6, -0.2, 14, 1.0, 0.95, 3)
     bundle(10.7, 0.6, 16, 1.1, 1.25, 4)
     bundle(-8.4, -5.2, 16, 1.2, 0.9, 5)
@@ -114,7 +114,7 @@ def stage(fine=0.0125):
         rock((x, y, s * 0.4), (s, s, s * 0.8), column, i, detail=3, group="ground")
 
     # The anvil and its hammer, back on the left.
-    ax, ay = -8.7, 1.75
+    ax, ay = -10.5, 2.9
     a = 0.5
     c, s_ = math.cos(a), math.sin(a)
     at = lambda x, y, z: (ax + x * c - y * s_, ay + x * s_ + y * c, z)
@@ -126,13 +126,13 @@ def stage(fine=0.0125):
     lathe(horn, iron, at(-0.80, 0, 0.93), 28, tilt=(0, -math.pi / 2, a))
     head = 0.42
     block(at(0.25, -0.02, 1.36), (0.98, 0.50, 0.48), bright, (0, 0.04, a + 0.9), chips=0.01, key=4)
-    path = np.array([at(0.25 - 0.1 * math.sin(0.9), -0.02, 1.36)]) + np.linspace(0, 2.1, 20)[:, None] * np.array([math.cos(a + 0.9 - math.pi / 2), math.sin(a + 0.9 - math.pi / 2), -0.36])
+    path = np.array([at(0.25 - 0.1 * math.sin(0.9), -0.02, 1.36)]) + np.linspace(0, 2.1, 20)[:, None] * np.array([-math.cos(a + 0.9 - math.pi / 2), -math.sin(a + 0.9 - math.pi / 2), -0.36])
     tube(path, 0.075, iron, sides=20, bumps=0.05)
     for t in (0.55, 0.95, 0.99):
         tube(path[int(t * 19)] + np.outer(np.linspace(-0.04, 0.04, 4), path[1] - path[0]) / 0.11, 0.1, bright, sides=20)
 
     # Braziers with coals. The flames are drawn live.
-    for x, y in ((-6.6, 3.55), (6.9, 3.65)):
+    for x, y in ((-9.9, 0.9), (9.8, -1.6)):
         bowl = [(0.05, 0.70), (0.30, 0.72), (0.46, 0.84), (0.52, 1.0), (0.55, 1.02), (0.55, 1.06), (0.50, 1.06), (0.42, 0.92), (0.0, 0.90)]
         lathe(bowl, iron, (x, y, 0), 48)
         for k in range(3):
@@ -163,8 +163,8 @@ def stage(fine=0.0125):
             ring = m + np.outer(np.cos(t) * size * 1.02, q) + np.outer(np.sin(t) * size * 0.60, u)
             tube(ring, size * 0.2, iron, sides=12)
 
-    chain([(-10.9, 4.4, 2.3), (-10.3, 2.4, 0.5), (-10.6, 0.3, 0.95), (-10.3, -1.6, 0.2), (-9.4, -3.4, 0.25), (-8.6, -5.2, 0.9)], 0.17)
-    chain([(11.0, 4.8, 2.6), (10.6, 2.9, 0.6), (10.8, 0.8, 1.2), (10.0, -1.2, 0.3), (9.3, -3.0, 0.3), (8.9, -4.6, 1.0)], 0.17)
+    chain([(-12.4, 4.0, 0.9), (-11.4, 2.2, 0.4), (-10.6, 0.3, 0.95), (-10.3, -1.6, 0.2), (-9.4, -3.4, 0.25), (-8.6, -5.2, 0.9)], 0.17)
+    chain([(12.4, 4.2, 1.0), (11.2, 2.6, 0.5), (10.8, 0.8, 1.2), (10.0, -1.2, 0.3), (9.3, -3.0, 0.3), (8.9, -4.6, 1.0)], 0.17)
 
     # Close to the eye and out of focus.
     for i, (x, y, z, s) in enumerate([(-6.0, -6.9, 3.2, 1.1), (-4.7, -7.4, 2.6, 0.9), (6.1, -6.9, 3.1, 1.2), (7.4, -5.6, 3.2, 0.8)]):
@@ -187,7 +187,7 @@ def world(fine=1.0):
 
     # The volcano. Its top is a little left of the middle of the free part of the view.
     far = 2100.0
-    cx = across(0.30, far)
+    cx = across(0.185, far)
     c = 2.0 / fine
     x, y = np.meshgrid(np.arange(-1150, 1150, c, np.float32), np.arange(-900, 900, c, np.float32))
     a = np.arctan2(y, x)
@@ -199,7 +199,7 @@ def world(fine=1.0):
     z, wear = erode(z, 1600000 * fine**2, c)
     rim = 214 + 7 * fbm(x.shape, 70 / c, 4)
     z = np.minimum(z, rim + 240 * step(48, 95, r)) - 50 * step(60, 36, r)
-    base = -95.0
+    base = -140.0
     land("volcano", x + cx, y + far, z + base, rockface, "far", {"ash": step(0.05, 0.5, wear / 3 + 0.2 * fbm(x.shape, 90 / c, 5))})
     height_at = lambda X, Y, z=z, c=c: float(z[int((Y - far + 900) / c), int((X - cx + 1150) / c)]) + base
     # Lava runs down where water would.
@@ -226,7 +226,7 @@ def world(fine=1.0):
     lamp((cx, far - 10, 214 + base + 70), 9.0e7, (1.0, 0.30, 0.08), 30)
 
     # Ranges on both sides of it, each fainter than the one before.
-    for k, (where, away, tall, wide) in enumerate([(0.86, 3300, 300, 1500), (0.62, 2700, 170, 1100), (0.02, 1700, 150, 800), (0.98, 1500, 165, 700)]):
+    for k, (where, away, tall, wide) in enumerate([(0.86, 3300, 300, 1500), (0.62, 2700, 170, 1100), (0.40, 1700, 90, 800), (0.98, 1500, 165, 700)]):
         s = away / 2100 * 2.6 / fine
         x, y = np.meshgrid(np.arange(-wide, wide, s, np.float32), np.arange(-wide * 0.5, wide * 0.5, s, np.float32))
         shape = np.exp(-((x / wide / 0.55) ** 2) - (y / wide / 0.22) ** 2)
@@ -253,7 +253,7 @@ def world(fine=1.0):
         rock((px, far - 260 + q.uniform(-60, 60), pz), (s, s * 0.8, s * q.uniform(1.0, 1.8)), far_rock, i + 60, "far", 4, rough=0.2)
 
     # Nearer: dark teeth of rock, and a long bridge between them.
-    for i, (where, away, s, tall) in enumerate([(-0.02, 420, 55, 60), (0.10, 500, 34, 30), (0.52, 620, 40, 17), (0.70, 560, 36, 30), (0.93, 450, 46, 52), (1.03, 400, 50, 66), (0.40, 700, 44, 12), (0.80, 520, 30, 24), (0.18, 600, 40, 16)]):
+    for i, (where, away, s, tall) in enumerate([(-0.02, 420, 55, 60), (0.27, 500, 34, 30), (0.52, 620, 40, 17), (0.70, 560, 36, 30), (0.93, 450, 46, 52), (1.03, 400, 50, 66), (0.40, 700, 44, 12), (0.80, 520, 30, 24), (0.18, 600, 40, 16)]):
         for j in range(5):
             rock((across(where, away) + q.normal(0, s * 0.45), away + q.normal(0, 20), -70 + tall * q.uniform(-0.2, 0.2)), (s * q.uniform(0.25, 0.5), s * 0.4, tall * q.uniform(0.5, 1.0) + 50), far_rock, i * 10 + j, "mid", 5, rough=0.24)
     a, b = across(0.70, 560), across(0.935, 460)

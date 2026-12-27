@@ -108,11 +108,10 @@ def half(v, size=None):
     return cv2.resize(v, size or (v.shape[1] // 2, v.shape[0] // 2), interpolation=cv2.INTER_AREA)
 
 
-def finish(name, g, look, scale, folder):
-    """Writes the pictures of a land from its renders. `g` holds what its ground() made."""
+def finish_world(name, look, scale, folder):
+    """Writes the sky and the far and near parts of the world, with the air between them."""
     src = ART / "render"
-    size = 3.0 * scale  # of the brush
-    # Sky, far and near parts of the world, with the air between them.
+    size = 1.8 * scale  # of the brush
     p = Passes(src / f"{name}-sky.exr")
     sky_ = grade(p["Combined"][..., :3] * look.get("sky", 1), look)
     write(folder, "sky.webp", code(half(paint(sky_, size)), DAY), 90)
@@ -132,6 +131,12 @@ def finish(name, g, look, scale, folder):
         fires = fire if layer == "mid" else fires + fire * (1 - before[..., None])
         before = a
     write(folder, "world-fire.webp", code(fires, FIRE), 88)
+
+
+def finish(name, g, look, scale, folder):
+    """Writes the pictures of the stage of a land. `g` holds what its ground() made."""
+    src = ART / "render"
+    size = 3.0 * scale  # of the brush
 
     def shares(p):
         sky_, sun_ = clean(p, "Combined_sky"), clean(p, "Combined_sun")

@@ -91,7 +91,7 @@ float fog(vec2 p, float speed) {
 
 // Smoke from the crater, lit from below.
 vec4 plume(vec2 w) {
-    vec2 q = (w - vec2(0.300, 0.115)) * vec2(3.95, 1.0); // as wide as high
+    vec2 q = (w - vec2(0.185, 0.480)) * vec2(8.89, 1.0); // as wide as high
     float up = -q.y;
     if (up < -0.02) return vec4(0.0);
     q.x -= 0.55 * up * up * 4.0 + 0.10 * up;
@@ -110,8 +110,10 @@ vec4 plume(vec2 w) {
 }
 
 vec3 world(vec2 uv, float rain) {
-    vec2 w = vec2(0.5 + (uv.x - 0.5) * 0.972, (uv.y * 0.972 + 0.010) / 0.45);
-    vec2 lean = gaze * vec2(1.0, 0.7 / 0.45);
+    // A band behind the far edge of the ground, never stretched, with its horizon 0.7 of the way down.
+    float high = points.y / view.w * view.z / points.x * WIDE.x * 0.972 / 0.20;
+    vec2 w = vec2(0.5 + (uv.x - 0.5) * 0.972, 0.7 + (uv.y - 0.245) * high);
+    vec2 lean = gaze * vec2(0.6, 0.4 / 0.20);
     // Clouds drift: two copies that take turns starting over.
     vec2 s = w - lean * 0.0100;
     float age = fract(time / 70.0), other = fract(time / 70.0 + 0.5);
@@ -123,34 +125,34 @@ vec3 world(vec2 uv, float rain) {
         vec4 smoke = plume(s);
         c = mix(c, smoke.rgb, smoke.a);
     }
-    float low = smoothstep(0.02, 0.44, w.y); // toward the horizon
+    float low = smoothstep(0.25, 0.70, w.y); // toward the horizon
     float open = 1.0 - 0.6 * rain;
 
     vec2 q = w - lean * 0.0085;
     vec4 t = pick(far, q);
-    float shade = mix(0.72, 1.18, smoothstep(0.36, 0.64, hills(q * vec2(5.0, 1.2) + time * vec2(0.018, 0.0))));
+    float shade = mix(0.72, 1.18, smoothstep(0.36, 0.64, hills(q * vec2(10.0, 1.2) + time * vec2(0.018, 0.0))));
     c = mix(c, day(t) * shade * light, t.a);
     open *= 1.0 - t.a;
     vec3 hot = fire(pick(world_fire, q));
     if (scene == ISLAND || scene == FOREST) { // falling water, and lit windows
-        float fall = hills(vec2(q.x * 700.0, q.y * 34.0 - time * 0.9)) * 0.65 + hills(vec2(q.x * 260.0, q.y * 14.0 - time * 0.5)) * 0.5;
+        float fall = hills(vec2(q.x * 1400.0, q.y * 34.0 - time * 0.9)) * 0.65 + hills(vec2(q.x * 520.0, q.y * 14.0 - time * 0.5)) * 0.5;
         vec3 loose = fire(textureLod(world_fire, q, 2.6));
         hot = mix(hot, loose * 1.15, 0.75) * (0.10 + 1.15 * smoothstep(0.34, 0.80, fall));
     } else {
-        float run = hills(vec2(q.x * 60.0, q.y * 26.0 - time * 0.10));
+        float run = hills(vec2(q.x * 120.0, q.y * 26.0 - time * 0.10));
         hot *= 0.62 + 0.75 * run + 0.10 * sin(time * 0.7);
     }
     float amount = scene == SWAMP ? 0.44 : scene == FOREST ? 0.20 : scene == ISLAND ? 0.24 : scene == PLAINS ? 0.30 : 0.52;
-    float veil = amount * low * smoothstep(0.30, 0.78, fog(q * vec2(7.0, 2.6), 1.0) + 0.25 * low);
+    float veil = amount * low * smoothstep(0.30, 0.78, fog(q * vec2(14.0, 2.6), 1.0) + 0.25 * low);
     c = mix(c + hot, HAZE[scene] * light, veil);
 
     q = w - lean * 0.0060;
     t = pick(mid, q);
     c = mix(c, day(t) * light * mix(0.86, 1.10, shade) , t.a);
     open *= 1.0 - t.a;
-    veil = amount * smoothstep(0.30, 0.60, w.y) * smoothstep(0.34, 0.74, fog(q * vec2(4.6, 2.2) + 20.0, 1.7) + 0.18 * low);
+    veil = amount * smoothstep(0.52, 0.82, w.y) * smoothstep(0.34, 0.74, fog(q * vec2(9.2, 2.2) + 20.0, 1.7) + 0.18 * low);
     c = mix(c, HAZE[scene] * light * 1.08, veil * 0.85);
-    shown.a = open * smoothstep(0.62, 0.0, w.y);
+    shown.a = open * smoothstep(0.90, 0.25, w.y);
     return c;
 }
 

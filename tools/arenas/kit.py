@@ -1,8 +1,8 @@
 """What the five arenas share: the two cameras, scanned materials, shapes and rendering.
 
 A land is two Blender scenes seen from the same spot. The stage is the ground under the cards and
-everything standing on it, seen from high up. The world behind it is level, with its horizon a fifth
-of the way down, as if the stage were raked toward the viewer like the one in a theater.
+everything standing on it, seen from high up. The world behind it is level, as if the stage were raked toward
+the viewer like the one in a theater. The app shows it as a band above the far edge of the stage.
 """
 import ctypes
 import math
@@ -24,7 +24,9 @@ HALF = math.radians(22)  # half the height of the view
 TAN = math.tan(HALF)
 EYE = np.array([0, -8.1, 12.0])  # over the stage
 PITCH = math.radians(56)
-HORIZON = 0.6  # of half the height, above the middle
+HORIZON = 0.6  # where the stage takes level to be: of half the height, above the middle
+SPREAD = 2.0  # how much wider the world is seen than the stage
+BAND = 0.36, 0.56  # the part of the height that is kept of the world, whose horizon is at a half
 rng = np.random.default_rng(1)
 
 
@@ -114,7 +116,8 @@ def reset(stage=True):
     if stage:
         cam.location, cam.rotation_euler = EYE, (math.pi / 2 - PITCH, 0, 0)
     else:
-        cam.location, cam.rotation_euler = (0, 0, 0), (math.pi / 2 - math.atan(HORIZON * TAN), 0, 0)
+        cam.location, cam.rotation_euler = (0, 0, 0), (math.pi / 2, 0, 0)
+        cam.data.angle = 2 * math.atan(TAN * SPREAD)
     s.camera = cam
     s.render.engine = "CYCLES"
     c = s.cycles
@@ -587,7 +590,7 @@ def sun(direction, strength, color=(1, 0.93, 0.82), size=1.2, group="sun"):
 
 def across(px, far):
     """Where something `far` away has to stand to be seen `px` of the way across the picture."""
-    return (px * 2 - 1) * TAN * 16 / 9 * far
+    return (px * 2 - 1) * TAN * SPREAD * 16 / 9 * far
 
 
 def lamp(at, power, color, size=0.15, group="fire"):
@@ -602,7 +605,7 @@ def lamp(at, power, color, size=0.15, group="fire"):
 
 # Rendering
 
-def render(name, groups, samples=32, scale=1.0, crop=1.0, holdout=(), hide=(), only=None):
+def render(name, groups, samples=32, scale=1.0, crop=(0, 1), holdout=(), hide=(), only=None):
     """Renders the objects of some groups. The others stay in the light but out of view, those in
     `holdout` cut away what is behind them, and those in `hide` are not there at all."""
     s = bpy.context.scene
@@ -614,8 +617,8 @@ def render(name, groups, samples=32, scale=1.0, crop=1.0, holdout=(), hide=(), o
         ob.is_holdout = g in holdout
         ob.hide_render = g in hide
     s.render.resolution_x, s.render.resolution_y = int(W * scale), int(H * scale)
-    s.render.use_border = s.render.use_crop_to_border = crop < 1
-    s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = 0, 1, 1 - crop, 1
+    s.render.use_border = s.render.use_crop_to_border = crop != (0, 1)
+    s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = 0, 1, 1 - crop[1], 1 - crop[0]
     s.cycles.samples = samples
     s.cycles.adaptive_min_samples = max(8, samples // 3)
     settings = s.render.image_settings

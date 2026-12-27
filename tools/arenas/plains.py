@@ -2,7 +2,7 @@
 from kit import *
 
 SEED, WATER = 31, -0.12
-LAMPS = [(-5.9, 3.75, 1.02, 0.036), (6.1, 3.8, 1.02, 0.036)]
+LAMPS = [(-10.1, 2.7, 1.02, 0.036), (9.1, -1.5, 1.02, 0.036)]
 LOOK = dict(dark=(0.90, 0.92, 1.12), light=(1.10, 1.02, 0.88), gain=0.52, rich=1.25, air=8500, haze=(0.86, 0.66, 0.44), sky=0.80, world=0.95, front=0.6, slab=("Marble014", (0.62, 0.55, 0.45)))
 RILL = 0.80  # where the water channels run, of the way to the side
 
@@ -153,16 +153,15 @@ def stage(fine=0.0125):
         if whole:
             tube(np.array([[x, y, tall + 0.02], [x, y, tall + 0.08]]), r * 1.06, gold, sides=48)
 
-    column(-7.4, 4.25, 3.4, 0.36, whole=True, mat=clean_)
-    column(-9.6, 4.75, 3.4, 0.36, whole=True, mat=clean_)
-    column(7.7, 4.3, 3.4, 0.36, whole=True, mat=clean_)
-    column(9.9, 4.8, 1.9, 0.36, key=2)
+    column(-12.0, 3.2, 3.4, 0.36, whole=True, mat=clean_)
+    column(-12.9, 4.9, 3.4, 0.36, whole=True, mat=clean_)
+    column(12.4, 3.6, 3.4, 0.36, whole=True, mat=clean_)
+    column(10.6, 4.4, 0.5, 0.36, key=2)
     column(-10.4, 2.0, 1.2, 0.40, (0.04, -0.03, 0), 3)
     column(10.9, 1.6, 0.75, 0.40, (0.0, 0.03, 0), 4)
-    block((-8.5, 4.5, 3.86), (3.0, 0.62, 0.32), clean_, (0, 0, 0.22), chips=0.02, key=3)
     k = np.linspace(0, 1, 40)
     drum = [(0, 0, 0), (0.36, 0.0, 0)] + [(0.38 - 0.04 * s, 0.02 + 2.5 * s, 1) for s in k] + [(0.32, 2.56, 0), (0, 2.56, 0)]
-    lathe(drum, marble, (-9.4, 0.75, 0.30), 100, flutes=20, depth=0.11, tilt=(math.pi / 2 - 0.03, 0, 2.5), bumps=0.02, key=9)
+    lathe(drum, marble, (-10.6, -1.3, 0.30), 100, flutes=20, depth=0.11, tilt=(math.pi / 2 - 0.03, 0, 2.95), bumps=0.02, key=9)
     lathe([(0, 0, 0), (0.36, 0, 0), (0.36, 0.7, 1), (0.30, 0.78, 0), (0, 0.72, 0)], marble, (9.35, -1.0, 0.30), 100, flutes=20, depth=0.11, tilt=(math.pi / 2 - 0.02, 0, 1.1), bumps=0.02, key=10)
     # A low wall at the back, broken in places.
     for i, x in enumerate(np.arange(-5.0, 5.1, 0.92)):
@@ -192,7 +191,7 @@ def stage(fine=0.0125):
         for r_ in (0.24, 0.13):
             tube(c + np.stack([np.cos(t) * r_ * math.cos(turn), np.cos(t) * r_ * math.sin(turn), np.sin(t) * r_], -1), 0.014, trim, sides=6)
 
-    for x, y in ((-5.9, 3.75), (6.1, 3.8)):
+    for x, y in ((-10.1, 2.7), (9.1, -1.5)):
         lathe([(0.30, -0.1), (0.30, 0.06), (0.16, 0.10), (0.10, 0.35), (0.13, 0.62), (0.10, 0.70), (0.22, 0.76), (0.38, 0.90), (0.42, 1.0), (0.40, 1.02), (0.32, 0.92), (0, 0.88)], gold, (x, y, 0), 48)
         for k in range(16):
             b, d = q.uniform(0, 6.28), 0.3 * math.sqrt(q.random())
@@ -225,7 +224,7 @@ def world(fine=1.0):
     x, y = np.meshgrid(np.linspace(-1, 1, int(1500 * fine), dtype=np.float32), np.linspace(0, 1, int(1300 * fine), dtype=np.float32))
     # Fields: finer near, wider far.
     away = 90 + 9000 * y**2.6
-    X, Y = x * (0.95 * away + 60), away
+    X, Y = x * (1.7 * away + 60), away
     level = -34.0
     from_map = lambda size, key: lumps(np.stack([X.ravel() / size, Y.ravel() / size, 0 * X.ravel()], -1), 1.0, 5, 0.5, key).reshape(X.shape)
     roll = 16 * from_map(520, 1) * step(150, 700, Y) + 5 * from_map(170, 2)
@@ -246,8 +245,8 @@ def world(fine=1.0):
     land("fields", X, Y, Z, corn, "far", {"tone": np.clip(tone, 0, 1)})
 
     # The city stands on a table of rock.
-    far = 1500.0
-    cx = across(0.285, far)
+    far = 1800.0
+    cx = across(0.185, far)
     c = 2.0
     u, v = np.meshgrid(np.arange(-330, 330, c, np.float32), np.arange(-240, 240, c, np.float32))
     r = np.hypot(u, v * 1.35) * (1 + 0.16 * fbm(u.shape, 160 / c, 4))
@@ -293,7 +292,7 @@ def world(fine=1.0):
             f = [tuple(f_) for f_ in grid_faces(14, 4, True)] + [(0, 1, 2, 3), (52, 53, 54, 55)]
             mesh("halo", P, f, m, "far", False)
     # Blue mountains, and pieces of land in the sky.
-    for k, (where, away_, tall, wide) in enumerate([(0.72, 8200, 760, 3600), (0.12, 7600, 560, 3000), (1.0, 6400, 520, 2400)]):
+    for k, (where, away_, tall, wide) in enumerate([(0.72, 8200, 760, 3600), (0.36, 7600, 560, 3000), (1.0, 6400, 520, 2400)]):
         s = away_ / 2100 * 3.0
         u, v = np.meshgrid(np.arange(-wide, wide, s, np.float32), np.arange(-wide * 0.4, wide * 0.4, s, np.float32))
         shape = np.exp(-((u / wide / 0.55) ** 2) - (v / wide / 0.20) ** 2)
@@ -324,7 +323,7 @@ def world(fine=1.0):
     for i in range(64):
         where, away_ = q.uniform(-0.05, 1.05), q.uniform(260, 900)
         px, tall = across(where, away_), q.uniform(9, 17)
-        if 0.18 < where < 0.42 and away_ > 420:
+        if 0.08 < where < 0.29 and away_ > 420:
             continue
         ground_ = level + 6
         lathe([(0.2, -14), (tall * 0.13, tall * 0.1), (tall * 0.16, tall * 0.35), (tall * 0.10, tall * 0.7), (0, tall)], tree, (px, away_, ground_ - 6), 14, "mid", bumps=0.35, key=i)

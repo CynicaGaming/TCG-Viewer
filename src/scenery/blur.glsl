@@ -6,7 +6,7 @@ uniform int stage;
 in vec2 place;
 out vec4 shown;
 
-const vec2 LIGHT[5] = vec2[5](vec2(0.12, -0.10), vec2(0.20, -0.16), vec2(0.62, -0.05), vec2(0.30, 0.02), vec2(0.16, -0.22));
+const vec2 LIGHT[5] = vec2[5](vec2(0.12, 0.05), vec2(0.20, 0.0), vec2(0.62, 0.10), vec2(0.14, 0.19), vec2(0.16, -0.06));
 
 vec4 at(float x, float y) { return texture(from, vec2(place.x, 1.0 - place.y) + vec2(x, y) * pixel); }
 

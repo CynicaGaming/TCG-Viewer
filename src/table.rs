@@ -34,18 +34,20 @@ struct Spots {
     bar: Rect,
 }
 
-fn spots(area: Rect, opponents: usize) -> Spots {
+/// `left` is where the boards of several opponents begin.
+fn spots(area: Rect, opponents: usize, left: f32) -> Spots {
     let hand_height = (area.height() * 0.16).clamp(110.0, 230.0);
     let header = header_height(area);
     let bar_top = area.bottom() - BAR;
     let hand_top = bar_top - hand_height;
     // The two halves of the battlefield are equally high.
     let middle = (area.top() + header + hand_top) / 2.0;
-    let each = area.width() / opponents as f32;
+    let start = if opponents > 1 { left } else { area.left() };
+    let each = (area.right() - start) / opponents as f32;
     let column = |i: usize| {
         Rect::from_min_max(
-            pos2(area.left() + i as f32 * each, area.top()),
-            pos2(area.left() + (i + 1) as f32 * each, middle),
+            pos2(start + i as f32 * each, area.top()),
+            pos2(start + (i + 1) as f32 * each, middle),
         )
     };
     let mine = Rect::from_min_max(pos2(area.left(), middle), area.max);
@@ -118,7 +120,12 @@ impl App {
                 let area = ui.max_rect();
                 self.surface(ui, area);
                 let count = self.game.players.len();
-                let spots = spots(area, (count - 1).max(1)); // alone, the other side stays empty
+                self.floor = if self.settings.scene > 0 {
+                    scenery::floor(area, header_height(area))
+                } else {
+                    area.x_range()
+                };
+                let spots = spots(area, (count - 1).max(1), self.floor.min); // alone, the other side stays empty
                 let line = spots.opponents[0].bottom();
                 ui.painter().hline(
                     area.x_range().shrink(area.width() * 0.08),
@@ -182,23 +189,15 @@ impl App {
 
     /// The table, filling the space.
     pub fn surface(&mut self, ui: &Ui, area: Rect) {
-        let size = match &self.board {
-            Some(Board::Stone(stone)) => stone.resolution_vec2(),
-            _ => scenery::SIZE,
-        };
-        let mut shown = area.size() / (size * (area.width() / size.x).max(area.height() / size.y));
-        // Ground can be squeezed a little, which keeps the scenery at the sides in view. In a very
-        // wide window the horizon stays and the foreground goes.
-        shown.x = (shown.x / 0.84).min(1.0);
-        let view = Rect::from_min_size(
-            ((Vec2::splat(1.0) - shown) * vec2(0.5, 0.2)).to_pos2(),
-            shown,
-        );
         match &mut self.board {
             Some(Board::Stone(stone)) => {
+                let size = stone.resolution_vec2();
+                let cover = (area.width() / size.x).max(area.height() / size.y);
+                let view = Rect::from_center_size(pos2(0.5, 0.5), area.size() / (size * cover));
                 _ = ui.painter().image(stone.id(), area, view, Color32::WHITE)
             }
             Some(Board::Land(land)) => {
+                let view = scenery::view(area, header_height(area));
                 let zones = if self.view == View::Table {
                     &self.last_zones[..]
                 } else {
@@ -601,7 +600,9 @@ impl App {
             .filter(|c| c.attached.is_none())
             .partition(Card::behind);
         back.sort_by_key(|c| c.kind() != Kind::Land);
-        let (upper, lower) = rect.split_top_bottom_at_fraction(0.5);
+        // Cards stay on the ground of the arena, off the scenery at its sides.
+        let ground = Rect::from_x_y_ranges(rect.x_range().intersection(self.floor), rect.y_range());
+        let (upper, lower) = ground.split_top_bottom_at_fraction(0.5);
         let rows = if top {
             [(lower, front), (upper, back)]
         } else {
@@ -1224,7 +1225,7 @@ mod tests {
         ] {
             let area = Rect::from_min_size(Pos2::ZERO, size);
             for opponents in 1..=3 {
-                let s = spots(area, opponents);
+                let s = spots(area, opponents, 100.0);
                 assert_eq!(s.opponents.len(), opponents);
                 let all: Vec<Rect> = s
                     .opponents

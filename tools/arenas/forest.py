@@ -126,9 +126,9 @@ def stage(fine=0.0125):
                 creep(path[i][0], path[i][1], math.cos(a), math.sin(a), long * 0.42, r * 0.42, key * 5 + k, up * 0.5)
 
     for i, (x, y, dx, dy, long, r) in enumerate([(-13.2, 3.2, 1, 0.10, 6.6, 0.46), (-13.0, 0.2, 1, 0.30, 5.0, 0.40), (-12.4, -3.0, 1, -0.10, 4.9, 0.40), (-11.0, -6.2, 1, 0.45, 4.4, 0.34), (13.4, 3.6, -1, 0.06, 6.4, 0.42), (13.2, 0.4, -1, 0.14, 3.6, 0.36), (12.6, -3.4, -1, -0.12, 3.8, 0.36), (-11.0, 3.9, 1, -0.02, 6.4, 0.30), (11.4, 3.9, -1, -0.02, 6.0, 0.30), (10.6, -6.4, -1, 0.35, 3.8, 0.30)]):
-        creep(x, y, dx, dy, long, r, 11 + i)
+        creep(x, y, dx, dy, long * (0.30 if y > 3.8 else 0.60), r, 11 + i, 0.16)
     # The feet of two trees stand in the back corners.
-    for x, y, r, key in ((-11.4, 4.6, 1.05, 1), (12.0, 4.9, 1.0, 2)):
+    for x, y, r, key in ((-12.9, 4.3, 0.8, 1), (13.3, 4.6, 0.8, 2)):
         for k in range(9):
             a = k * 0.70 + key
             p = curve([(x + r * 0.55 * math.cos(a), y + r * 0.55 * math.sin(a), 2.6), (x + r * 0.8 * math.cos(a), y + r * 0.8 * math.sin(a), 0.9), (x + r * 2.1 * math.cos(a + 0.15), y + r * 1.9 * math.sin(a + 0.15), 0.0)], 40)
@@ -136,7 +136,7 @@ def stage(fine=0.0125):
         tube(curve([(x, y, -0.2), (x + 0.1, y, 1.5), (x + 0.2 * (1 if x > 0 else -1), y + 0.2, 4.5)], 60), r * np.linspace(1.0, 0.72, 60), root, sides=60, bumps=0.16, size=0.6, key=key, ribs=0.10)
 
     # Standing stones with letters that glow.
-    for i, (x, y, w_, t_, lean, yaw) in enumerate([(-6.9, 4.35, 0.85, 1.85, (0.06, 0.08), 0.15), (-9.6, 2.1, 0.75, 1.45, (0.0, -0.10), 0.5), (6.7, 4.45, 0.85, 1.75, (0.05, -0.09), -0.15), (9.0, 3.4, 0.7, 1.15, (0.10, 0.18), -0.4), (-10.2, -1.7, 0.62, 0.95, (0.05, -0.16), 0.8), (10.9, -1.4, 0.7, 1.0, (0.0, 0.14), -0.8)]):
+    for i, (x, y, w_, t_, lean, yaw) in enumerate([(-10.9, 3.5, 0.75, 1.25, (0.06, 0.08), 0.15), (-10.4, 1.0, 0.75, 1.35, (0.0, -0.10), 0.5), (11.4, 3.9, 0.75, 1.15, (0.05, -0.09), -0.15), (11.2, 1.8, 0.7, 1.05, (0.10, 0.18), -0.4), (-10.2, -1.7, 0.62, 0.95, (0.05, -0.16), 0.8), (10.9, -1.4, 0.7, 1.0, (0.0, 0.14), -0.8)]):
         ob = block((0, 0, t_ * 0.42), (w_, 0.42, t_), stone, chips=0.055, key=i, detail=40)
         from mathutils import Matrix, Euler
         M = Matrix.Translation((x, y, -0.05)) @ Euler((lean[0], lean[1], yaw)).to_matrix().to_4x4()
@@ -161,7 +161,7 @@ def stage(fine=0.0125):
     while n < 74:
         side = q.choice([-1, 1])
         y = q.uniform(-6.2, 5.0)
-        u = q.uniform(0.86, 1.14)
+        u = q.uniform(0.91, 1.16)
         x = side * (10.3 + 0.41 * y) * u
         if side > 0 and abs(u - BED) < 0.055:
             continue
@@ -169,7 +169,7 @@ def stage(fine=0.0125):
         spots.append((x, y))
         n += 1
     for i in range(14):
-        fern(P, np.array([q.uniform(-8.5, 8.5), q.uniform(4.45, 4.9), 0.0]), q.uniform(0.35, 0.65), 200 + i)
+        fern(P, np.array([q.uniform(-8.5, 8.5), q.uniform(4.45, 4.9), 0.0]), q.uniform(0.12, 0.24), 200 + i)
     at, d, w_, c_ = (np.concatenate(P[k]) for k in ("at", "d", "w", "c"))
     blades(at, d[:, 2], d[:, :2], w_, green, "near", c_ * np.array([[0.13, 0.26, 0.045]]), 4)
     M_, S_ = [], []
@@ -201,7 +201,7 @@ def stage(fine=0.0125):
     along = np.stack([np.cos(a) * s * 0.5, np.sin(a) * s * 0.5, q.uniform(0.0, 0.03, len(x))], -1)
     side = np.stack([-np.sin(a) * s, np.cos(a) * s, q.uniform(-0.02, 0.02, len(x))], -1)
     cards(np.stack([x, y, pick("Z") + 0.02], -1), side, along, cell, fallen, "ground", q.uniform(0.7, 1.2, (len(x), 1)) * np.ones((1, 3)), 0.1)
-    for i, (x_, y_, m, big) in enumerate([(-8.7, 3.6, glowing, 1.0), (8.0, 4.4, glowing, 0.9), (-9.3, -0.1, red, 1.0), (-9.2, -3.7, glowing, 0.9), (9.95, 1.9, red, 0.9), (8.5, -4.9, glowing, 1.0), (-8.4, -5.3, red, 0.9), (-5.1, 4.5, red, 0.7), (4.9, 4.55, glowing, 0.7)]):
+    for i, (x_, y_, m, big) in enumerate([(-10.0, 4.0, glowing, 1.0), (10.2, 4.2, glowing, 0.9), (-9.3, -0.1, red, 1.0), (-9.2, -3.7, glowing, 0.9), (9.95, 1.9, red, 0.9), (8.5, -4.9, glowing, 1.0), (-8.4, -5.3, red, 0.9), (-5.1, 4.5, red, 0.7), (4.9, 4.55, glowing, 0.7)]):
         for k in range(7):
             px, py, s = x_ + q.normal(0, 0.22), y_ + q.normal(0, 0.17), q.uniform(0.07, 0.17) * big
             tube([(px, py, -0.12), (px + 0.02, py, s * 1.2), (px + 0.03, py, s * 2.2)], s * 0.20, pale, sides=10, bumps=0.1)
@@ -237,14 +237,14 @@ def world(fine=1.0):
     crowns = [leafy("crown", "LeafSet024", (0.80, 1.0, 0.50), 1.15, 0.45), leafy("crown2", "LeafSet016", (0.95, 1.0, 0.55), 0.9, 0.45), leafy("crown3", "LeafSet024", (0.55, 0.85, 0.50), 0.9, 0.35)]
     places = [atlas("LeafSet024"), atlas("LeafSet016"), atlas("LeafSet024")]
     level = -24.0
-    c = 3.0
-    X, Y = np.meshgrid(np.arange(-1500, 1500, c, np.float32), np.arange(60, 1900, c, np.float32))
+    c = 4.0
+    X, Y = np.meshgrid(np.arange(-2900, 2900, c, np.float32), np.arange(60, 1900, c, np.float32))
     Z = level + 9 * fbm(X.shape, 240 / c, 6) + 60 * step(700, 1800, Y) * (0.5 + 0.5 * fbm(X.shape, 700 / c, 4))
     land("floor", X, Y, Z, floor, "far")
 
     # The tree.
     far = 1020.0
-    cx = across(0.30, far)
+    cx = across(0.14, far)
     for k in range(13):
         a = k * 0.4833 + 0.1
         p = curve([(cx + 24 * math.cos(a), far + 24 * math.sin(a), level + 58), (cx + 46 * math.cos(a), far + 34 * math.sin(a), level + 20), (cx + (104 + 20 * (k % 3)) * math.cos(a + 0.12), far + 66 * math.sin(a), level - 4)], 46)
@@ -310,16 +310,16 @@ def world(fine=1.0):
         bpy.ops.object.select_all(action="DESELECT")
         kinds.append(joined.data)
         bpy.data.objects.remove(joined)
-    for i in range(520):
+    for i in range(900):
         away = 330 + 1400 * q.random() ** 1.3
         where = q.uniform(-0.12, 1.12)
-        if (0.08 < where < 0.52 and away < 1010) or away < 360:
+        if (-0.02 < where < 0.30 and away < 1010) or away < 360:
             continue
         x = across(where, away)
-        z = Z[min(int((away - 60) / c), Z.shape[0] - 1), int(np.clip((x + 1500) / c, 0, Z.shape[1] - 1))]
+        z = Z[min(int((away - 60) / c), Z.shape[0] - 1), int(np.clip((x + 2900) / c, 0, Z.shape[1] - 1))]
         s = q.uniform(0.75, 1.25) * (1 + away / 1500)
         place(kinds[i % 4], "far", None, Matrix.Translation((x, away, z)) @ Euler((0, 0, q.uniform(0, 6.28))).to_matrix().to_4x4() @ Matrix.Diagonal((s, s, s * q.uniform(0.9, 1.25), 1)))
-    for i, (where, away, s) in enumerate([(-0.03, 130, 1.9), (0.04, 190, 1.6), (0.965, 160, 1.7), (1.04, 125, 1.9), (0.90, 290, 1.3), (0.10, 300, 1.15), (0.62, 520, 1.1), (0.52, 620, 1.1), (0.73, 460, 1.0)]):
+    for i, (where, away, s) in enumerate([(-0.03, 130, 1.9), (-0.01, 190, 1.4), (0.965, 160, 1.7), (1.04, 125, 1.9), (0.90, 290, 1.3), (0.30, 300, 1.15), (0.62, 520, 1.1), (0.52, 620, 1.1), (0.73, 460, 1.0)]):
         place(kinds[i % 4], "mid", None, Matrix.Translation((across(where, away), away, level - 1)) @ Euler((0, 0, i)).to_matrix().to_4x4() @ Matrix.Diagonal((s, s, s * 1.15, 1)))
 
     sky("DaySkyHDRI062B", 180, 1.0, (0.92, 1.0, 0.82))
