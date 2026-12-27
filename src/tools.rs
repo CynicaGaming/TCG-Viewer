@@ -277,7 +277,7 @@ impl App {
         }
         // Always there, because the rows above would move under the pointer if it came and went.
         let changed = card.stats().is_some();
-        let reset = ui.add_enabled_ui(changed, |ui| item(ui, "As Printed"));
+        let reset = ui.add_enabled_ui(changed, |ui| item(ui, "Reset"));
         if reset.inner {
             ids.iter()
                 .for_each(|&id| self.game.card_mut(id).numbers = [None; 2]);
